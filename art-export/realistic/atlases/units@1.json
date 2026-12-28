@@ -1,0 +1,82 @@
+{
+ "image": "units@1.png",
+ "size": [
+  2048,
+  1024
+ ],
+ "format": "RGBA8888 straight alpha",
+ "regions": {
+  "c_artillery/wreak@1.png": {
+   "x": 4,
+   "y": 4,
+   "w": 256,
+   "h": 256
+  },
+  "c_artillery/body@1.png": {
+   "x": 264,
+   "y": 4,
+   "w": 256,
+   "h": 256
+  },
+  "c_tank/wreak@1.png": {
+   "x": 524,
+   "y": 4,
+   "w": 256,
+   "h": 256
+  },
+  "c_tank/body@1.png": {
+   "x": 784,
+   "y": 4,
+   "w": 256,
+   "h": 256
+  },
+  "c_turret_t1/wreak@1.png": {
+   "x": 1044,
+   "y": 4,
+   "w": 256,
+   "h": 256
+  },
+  "c_turret_t1/body@1.png": {
+   "x": 1304,
+   "y": 4,
+   "w": 256,
+   "h": 256
+  },
+  "c_turret_t1/turret@1.png": {
+   "x": 1564,
+   "y": 4,
+   "w": 256,
+   "h": 256
+  },
+  "c_turret_t1/barrel@1.png": {
+   "x": 4,
+   "y": 264,
+   "w": 256,
+   "h": 256
+  },
+  "hoverTank/wreak@1.png": {
+   "x": 264,
+   "y": 264,
+   "w": 256,
+   "h": 256
+  },
+  "hoverTank/body@1.png": {
+   "x": 524,
+   "y": 264,
+   "w": 256,
+   "h": 256
+  },
+  "landFactory/wreak@1.png": {
+   "x": 784,
+   "y": 264,
+   "w": 256,
+   "h": 256
+  },
+  "landFactory/body@1.png": {
+   "x": 1044,
+   "y": 264,
+   "w": 256,
+   "h": 256
+  }
+ }
+}

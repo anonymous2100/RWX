@@ -1,0 +1,173 @@
+{
+ "schemaVersion": 1,
+ "unitId": "c_turret_t1",
+ "runtimeName": "c_turret_t1",
+ "catalogIndex": 79,
+ "rig": "building_defense",
+ "source": {
+  "type": "ini",
+  "ref": "assets/units/turrets/turret_t1.ini",
+  "drawables": []
+ },
+ "canvas": {
+  "lod0": 512,
+  "contentBox": [
+   421,
+   442,
+   34
+  ],
+  "safeMargin": 0.06
+ },
+ "orientation": "0deg = up (-Y), clockwise positive",
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [
+   [
+    0.5,
+    0.07
+   ]
+  ],
+  "exhausts": []
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "file": "layers/wreak.png",
+   "z": 5,
+   "rotatesWith": "none",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 44,
+    "y": 56,
+    "w": 424,
+    "h": 415,
+    "maxDim": 424,
+    "margin": 41
+   },
+   "masks": {}
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "file": "layers/body.png",
+   "z": 10,
+   "rotatesWith": "body",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 46,
+    "y": 52,
+    "w": 421,
+    "h": 424,
+    "maxDim": 424,
+    "margin": 36
+   },
+   "masks": {
+    "team": "layers/body.team.png"
+   },
+   "teamMaskCoveragePct": 0.36
+  },
+  {
+   "id": "turret",
+   "role": "turret",
+   "file": "layers/turret.png",
+   "z": 20,
+   "rotatesWith": "turret",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 184,
+    "y": 170,
+    "w": 144,
+    "h": 184,
+    "maxDim": 184,
+    "margin": 158
+   },
+   "masks": {
+    "team": "layers/turret.team.png"
+   },
+   "teamMaskCoveragePct": 0.09
+  },
+  {
+   "id": "barrel",
+   "role": "barrel",
+   "file": "layers/barrel.png",
+   "z": 30,
+   "rotatesWith": "turret",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 240,
+    "y": 34,
+    "w": 32,
+    "h": 178,
+    "maxDim": 178,
+    "margin": 34
+   },
+   "masks": {}
+  }
+ ],
+ "shadow": "layers/shadow.png",
+ "icon": "icon.png",
+ "world": {
+  "mode": "layer_height",
+  "layer": "body",
+  "oldWorldHeight": 32.0,
+  "oldFootprint": [
+   35,
+   32
+  ],
+  "note": "turret_t1.ini turret_base.png 35x32, imageScale 1.0 -> 32 world px high",
+  "worldScale": 0.075472
+ },
+ "states": [
+  {
+   "id": "idle",
+   "type": "procedural"
+  },
+  {
+   "id": "aim",
+   "type": "procedural",
+   "params": {
+    "rotateLayer": "turret",
+    "withLayers": [
+     "barrel"
+    ]
+   }
+  },
+  {
+   "id": "fire",
+   "type": "procedural",
+   "params": {
+    "recoil": [
+     "turret",
+     0.04,
+     0.22
+    ]
+   }
+  },
+  {
+   "id": "dead",
+   "type": "switch",
+   "layer": "wreak"
+  }
+ ],
+ "notes": "P1 试点：分层防御炮塔 = body(底座) + turret(旋转头) + barrel(炮管，随 turret 旋转并继承引擎后坐) + wreak；验证分层渲染与炮塔旋转。"
+}

@@ -1,0 +1,65 @@
+{
+ "schemaVersion": 2,
+ "unitId": "hoverTank",
+ "runtimeName": "hoverTank",
+ "rig": "hover",
+ "entryType": "classic",
+ "defaultLod": 1,
+ "worldSize": 27.6756,
+ "turretWorldSize": 27.6756,
+ "lods": [
+  512,
+  256,
+  128,
+  64,
+  32,
+  16
+ ],
+ "canvas": 512,
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [
+   [
+    0.5,
+    0.12
+   ]
+  ],
+  "exhausts": [
+   [
+    0.27,
+    0.86
+   ],
+   [
+    0.73,
+    0.86
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "z": 5,
+   "rotatesWith": "none",
+   "fileBase": "wreak"
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "z": 10,
+   "rotatesWith": "body",
+   "fileBase": "body",
+   "teamMaskBase": "body.team"
+  }
+ ],
+ "shadowBase": "shadow",
+ "icon": "icon.png",
+ "building": false
+}

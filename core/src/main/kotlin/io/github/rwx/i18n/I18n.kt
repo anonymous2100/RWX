@@ -2935,6 +2935,15 @@ object I18n {
                 ),
             )
 
+            val realisticStylePack = entry(
+                key = "settings.display.realisticStylePack",
+                translations = linkedMapOf(
+                    "en" to "Realistic sci-fi style pack",
+                    "ru" to "Реалистичный научно-фантастический стиль",
+                    "zh-CN" to "写实科幻美术包",
+                ),
+            )
+
             val renderClouds = entry(
                 key = "settings.display.renderClouds",
                 translations = linkedMapOf(

@@ -118,6 +118,14 @@ open class Texture : Cloneable {
         e()
     }
 
+    /**
+     * RWX: request bilinear filtering for this texture (used by the realistic style pack).
+     * Backends that keep their own filter state (Slick) override this; Skia reads [o].
+     */
+    open fun useLinearFilter(enable: Boolean) {
+        o = enable
+    }
+
     open fun b(value: Boolean) {
         w = value
     }

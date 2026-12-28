@@ -1,0 +1,71 @@
+{
+ "schemaVersion": 2,
+ "unitId": "c_turret_t1",
+ "runtimeName": "c_turret_t1",
+ "rig": "building_defense",
+ "entryType": "ini",
+ "defaultLod": 1,
+ "worldSize": 38.6417,
+ "turretWorldSize": 38.6417,
+ "lods": [
+  512,
+  256,
+  128,
+  64,
+  32,
+  16
+ ],
+ "canvas": 512,
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [
+   [
+    0.5,
+    0.07
+   ]
+  ],
+  "exhausts": []
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "z": 5,
+   "rotatesWith": "none",
+   "fileBase": "wreak"
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "z": 10,
+   "rotatesWith": "body",
+   "fileBase": "body",
+   "teamMaskBase": "body.team"
+  },
+  {
+   "id": "turret",
+   "role": "turret",
+   "z": 20,
+   "rotatesWith": "turret",
+   "fileBase": "turret",
+   "teamMaskBase": "turret.team"
+  },
+  {
+   "id": "barrel",
+   "role": "barrel",
+   "z": 30,
+   "rotatesWith": "turret",
+   "fileBase": "barrel"
+  }
+ ],
+ "shadowBase": "shadow",
+ "icon": "icon.png",
+ "building": false
+}

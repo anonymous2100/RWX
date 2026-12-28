@@ -1,0 +1,135 @@
+{
+ "schemaVersion": 1,
+ "unitId": "c_tank",
+ "runtimeName": "c_tank",
+ "catalogIndex": 0,
+ "rig": "tracked",
+ "source": {
+  "type": "ini",
+  "ref": "assets/units/tanks/tank.ini",
+  "drawables": []
+ },
+ "canvas": {
+  "lod0": 512,
+  "contentBox": [
+   278,
+   448,
+   32
+  ],
+  "safeMargin": 0.06
+ },
+ "orientation": "0deg = up (-Y), clockwise positive",
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [
+   [
+    0.5,
+    0.075
+   ]
+  ],
+  "exhausts": [
+   [
+    0.37,
+    0.9
+   ],
+   [
+    0.63,
+    0.9
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "file": "layers/wreak.png",
+   "z": 5,
+   "rotatesWith": "none",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 66,
+    "y": 36,
+    "w": 381,
+    "h": 440,
+    "maxDim": 440,
+    "margin": 36
+   },
+   "masks": {}
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "file": "layers/body.png",
+   "z": 10,
+   "rotatesWith": "body",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 117,
+    "y": 32,
+    "w": 278,
+    "h": 448,
+    "maxDim": 448,
+    "margin": 32
+   },
+   "masks": {
+    "team": "layers/body.team.png"
+   },
+   "teamMaskCoveragePct": 0.38
+  }
+ ],
+ "shadow": "layers/shadow.png",
+ "icon": "icon.png",
+ "world": {
+  "mode": "height",
+  "oldWorldHeight": 24.0,
+  "oldFootprint": [
+   16,
+   30
+  ],
+  "note": "tank.ini frame 48x30 / 3 frames = 16x30, imageScale 0.8 -> 12.8x24.0 world px",
+  "worldScale": 0.053571
+ },
+ "states": [
+  {
+   "id": "idle",
+   "type": "procedural"
+  },
+  {
+   "id": "move",
+   "type": "procedural",
+   "params": {
+    "treadScroll": "speed"
+   }
+  },
+  {
+   "id": "fire",
+   "type": "procedural",
+   "params": {
+    "recoil": [
+     "body",
+     0.04,
+     0.22
+    ]
+   }
+  },
+  {
+   "id": "dead",
+   "type": "switch",
+   "layer": "wreak"
+  }
+ ],
+ "notes": "P1 试点：完整单层车体（含炮塔与炮管，P2 拆分为 turret/barrel 分件）；验证 INI 接管、残骸、阴影、队伍色 mask。"
+}

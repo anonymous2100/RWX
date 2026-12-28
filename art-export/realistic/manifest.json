@@ -1,0 +1,88 @@
+{
+ "schemaVersion": 2,
+ "id": "realistic",
+ "name": "Realistic Sci-Fi Style Pack (P1.1 detail pass)",
+ "version": "0.2.0-p1.1",
+ "defaultLod": 1,
+ "lods": [
+  512,
+  256,
+  128,
+  64,
+  32,
+  16
+ ],
+ "canvas": 512,
+ "units": [
+  "c_artillery",
+  "c_tank",
+  "c_turret_t1",
+  "hoverTank",
+  "landFactory"
+ ],
+ "unitMeta": {
+  "c_artillery": {
+   "name": "c_artillery",
+   "entryType": "ini",
+   "rig": "tracked",
+   "worldScale": 0.104911,
+   "worldSize": 53.7144,
+   "layers": [
+    "wreak",
+    "body"
+   ],
+   "building": false
+  },
+  "c_tank": {
+   "name": "c_tank",
+   "entryType": "ini",
+   "rig": "tracked",
+   "worldScale": 0.053571,
+   "worldSize": 27.4284,
+   "layers": [
+    "wreak",
+    "body"
+   ],
+   "building": false
+  },
+  "c_turret_t1": {
+   "name": "c_turret_t1",
+   "entryType": "ini",
+   "rig": "building_defense",
+   "worldScale": 0.075472,
+   "worldSize": 38.6417,
+   "layers": [
+    "wreak",
+    "body",
+    "turret",
+    "barrel"
+   ],
+   "building": false
+  },
+  "hoverTank": {
+   "name": "hoverTank",
+   "entryType": "classic",
+   "rig": "hover",
+   "worldScale": 0.054054,
+   "worldSize": 27.6756,
+   "layers": [
+    "wreak",
+    "body"
+   ],
+   "building": false
+  },
+  "landFactory": {
+   "name": "landFactory",
+   "entryType": "classic",
+   "rig": "building_factory",
+   "worldScale": 0.142857,
+   "worldSize": 73.1428,
+   "layers": [
+    "wreak",
+    "body"
+   ],
+   "building": true
+  }
+ },
+ "generatedAt": "2026-12-27"
+}

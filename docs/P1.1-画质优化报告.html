@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P1.1 / P1.2 · 写实美术细节、运行时 LOD 与比例视角优化报告</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#192c27;font:15px/1.75 "Microsoft YaHei UI","PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+code{font:0.88em/1.5 Consolas,monospace;background:#eef2ed;border:1px solid #dde4dc;border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+a{color:#126447;text-decoration:none}a:hover{text-decoration:underline}
+.hero{background:#fff;border-bottom:1px solid #d9dfd9;position:relative;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#e9eee8 1px,transparent 1px),linear-gradient(90deg,#e9eee8 1px,transparent 1px);background-size:28px 28px;opacity:.55;-webkit-mask-image:linear-gradient(180deg,#000,transparent 90%);mask-image:linear-gradient(180deg,#000,transparent 90%)}
+.hero-in{position:relative;max-width:1240px;margin:auto;padding:40px clamp(18px,4vw,54px) 30px}
+.label{font:600 12px/1.4 Consolas,monospace;color:#126447;letter-spacing:1.8px;display:flex;gap:9px;align-items:center}
+.mark{height:8px;width:24px;background:repeating-linear-gradient(90deg,#217b57 0 5px,transparent 5px 8px);transform:skew(-22deg);display:inline-block}
+h1{font-size:clamp(26px,3vw,40px);line-height:1.22;margin:13px 0 0;font-weight:800}h1 span{display:block;font-weight:400;color:#126447;font-size:.62em;margin-top:6px}
+.lead{max-width:920px;color:#2c403a;margin:14px 0 0;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.chip{font:12.5px/1.4 Consolas,monospace;color:#576962;background:#f4f6f2;border:1px solid #d9dfd9;border-radius:999px;padding:5px 12px}.chip b{color:#126447}
+main{max-width:1240px;margin:auto;padding:28px clamp(18px,4vw,54px) 64px}
+section{margin:0 0 40px}h2{font-size:22px;margin:0 0 4px;display:flex;gap:10px;align-items:baseline}.secno{font:700 12px/1 Consolas,monospace;color:#126447;background:#e7f1ec;border:1px solid #cfe3d8;border-radius:5px;padding:5px 8px}
+.sub{color:#576962;font-size:13.5px;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #d9dfd9}
+h3{font-size:16.5px;margin:22px 0 8px}
+.callout{background:#fff;border:1px solid #d9dfd9;border-left:4px solid #126447;border-radius:10px;padding:14px 18px;margin:12px 0}
+.callout .ct{font:700 12px/1.4 Consolas,monospace;letter-spacing:1.2px;color:#126447;margin-bottom:4px}
+.callout.warn{border-left-color:#c58a2a;background:#fffbef;border-color:#e9d6ac}.callout.warn .ct{color:#87531a}
+.callout.ok{border-left-color:#1c7a58;background:#f3faf6;border-color:#cfe3d8}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.card{background:#fff;border:1px solid #d9dfd9;border-radius:12px;padding:14px 16px}.card h4{margin:0 0 6px;font-size:15px}.card p,.card ul{margin:4px 0;font-size:13.5px;color:#2c403a}.card .num{font:700 22px/1.2 Consolas,monospace;color:#126447}
+table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.6}th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid #e6ebe6}th{font:600 12px/1.4 Consolas,monospace;color:#576962;background:#f0f4ef;white-space:nowrap}tbody tr:nth-child(even) td{background:#fafbf9}
+.tw{background:#fff;border:1px solid #d9dfd9;border-radius:10px;overflow-x:auto;margin:10px 0}table{min-width:720px}
+.b{display:inline-block;font:600 11.5px/1.35 Consolas,monospace;padding:2px 7px;border-radius:4px;border:1px solid #d9dfd9;background:#eef2ed;color:#576962;white-space:nowrap}
+.b.ok{background:#eaf7f0;color:#126447;border-color:#bfe0cf}.b.part{background:#fffbef;color:#87531a;border-color:#e9d6ac}.b.todo{background:#fbf0ee;color:#a03c2d;border-color:#ecd2cd}
+figure{margin:12px 0;background:#fff;border:1px solid #d9dfd9;border-radius:12px;padding:12px}figure img{display:block;max-width:100%;height:auto;border-radius:6px;margin:auto}figcaption{font-size:12.5px;color:#576962;margin-top:8px;text-align:center}
+pre{background:#16231f;color:#dfece5;border-radius:10px;padding:13px 15px;overflow:auto;font:12.5px/1.65 Consolas,monospace}pre code{background:transparent;border:none;padding:0;color:inherit}
+footer{border-top:1px solid #d9dfd9;background:#fff;color:#576962;font-size:12.5px}.fi{max-width:1240px;margin:auto;padding:18px clamp(18px,4vw,54px) 26px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+@media(max-width:820px){.grid,.grid2{grid-template-columns:1fr}}
+</style></head><body>
+<header class="hero"><div class="hero-in">
+  <div class="label"><i class="mark"></i>RUSTED WARFARE eXtension · PHASE P1.1 QUALITY PASS</div>
+  <h1>P1.1 · 写实美术细节与运行时 LOD 优化报告<span>高倍缩放下不再模糊 · 5 个试点单位 · 6 级 LOD 阶梯 + 按 zoom 动态选 LOD + 母版细节增强</span></h1>
+  <p class="lead">P1 为了在没有 mipmap 的情况下规避默认缩放走样，把运行时贴图固定在 <b>LOD3 = 64px</b>。玩家把镜头拉近（约 4× 以上）时，64px 贴图被双线性放大 2.5–3 倍，面板线、铆钉、锈迹、履带等细节全部糊成一片，观感“像没建模”。本次 P1.1 在<b>不改玩法数值、碰撞与同步数据</b>的前提下，将运行时升级为 6 级 LOD（512 / 256 / 128 / 64 / 32 / 16px）并按镜头 zoom 自动切换，同时对 512px 母版与小 LOD 做可复现的细节增强。下图为同一引擎、同一地图的真实前/后帧对比。</p>
+  <div class="chips">
+    <span class="chip">试点单位 <b>5</b></span>
+    <span class="chip">LOD 阶梯 <b>512→16px（6 级）</b></span>
+    <span class="chip">默认运行时 <b>LOD1 = 256px</b></span>
+    <span class="chip">P1.2 / P1.3 俯视重制 <b>c_artillery / landFactory</b></span>
+    <span class="chip">导出校验 <b>267 / 267</b></span>
+    <span class="chip">单元测试 <b>9 / 9</b></span>
+    <span class="chip">验证后端 <b>Skia 离屏实机帧</b></span>
+  </div>
+</div></header>
+<main>
+<div class="callout warn"><div class="ct">P1.2 / P1.3 更新（2026-12-27 追加）</div>
+  <p>针对“<code>c_artillery</code> 与 <code>landFactory</code> 大小和角度都很奇怪”的反馈：两者 P1.1 旧稿采用 3/4 透视且比例偏离原版（<code>c_artillery</code> 27.5×47 vs 原版 24×47；<code>landFactory</code> 57.5×64.4 vs 原版 50×74，并带外伸吊臂与坡道）。P1.2 已用 <code>qwen-image-2.0</code> 重绘为<b>严格俯视</b>；因反馈“陆军工厂看起来还是太大”，P1.3 又将 <code>landFactory</code> 收窄并缩小到内容 <b>39.8×64</b>（<code>worldSize</code> 73.14，P1.2 初版为 54.5×68 / 77.71）；<code>c_artillery</code> 保持内容 19.2×47，炮口统一朝上、工厂门朝下。<a href="#p12">详见 §07</a>。下方 §1.2 / §1.3 中这两个单位的截图保留为 P1.1 阶段记录，最新造型以 §07 为准。</p></div>
+<section id="summary">
+  <h2><span class="secno">00</span>问题定位与修复摘要</h2><p class="sub">“建模粗糙”的根因是运行时贴图分辨率过低，而不是 512px 母版缺少细节。</p>
+  <div class="grid">
+    <div class="card"><div class="num">64px → 512px</div><h4>运行时贴图分辨率</h4><p>P1 固定 LOD3=64px；P1.1 携带 6 级 LOD，zoom 4.6 时 <code>c_artillery</code> / <code>landFactory</code> 使用 LOD0=512px，<code>c_turret_t1</code> 使用 256px。</p></div>
+    <div class="card"><div class="num">1.15× 超采样</div><h4>按 zoom 自动选 LOD</h4><p>选取 <code>贴图尺寸 ≥ 屏幕像素 × 1.15</code> 的最小 LOD：放大率 ≤ 1×，缩小率 ≤ 约 2.3×，无需 mipmap 也能保持锐利。</p></div>
+    <div class="card"><div class="num">+细节增强</div><h4>母版与小 LOD 锐化</h4><p>512px 母版：局部对比 + 非锐化掩模 + 饱和度 + 轻微 S 曲线；256–16px 导出后再做分级锐化。全部脚本化可复现。</p></div>
+  </div>
+  <div class="callout ok"><div class="ct">P1.1 已完成</div>
+    <p>① <code>RealisticStylePack</code> 升级为 schema v2：新增 <code>worldSize</code> / <code>lods</code> / <code>defaultLod</code> / <code>fileBase</code>，运行时包携带全部 6 级 LOD（149 文件 / 4.50 MB）；② INI 单位（<code>c_tank</code>、<code>c_artillery</code>、<code>c_turret_t1</code>）在 <code>CustomUnit.c(float)</code> 绘制前按 zoom 同步共享 <code>CustomUnitConfig</code>（贴图、队伍色数组、<code>frameWidth</code>、<code>imageScale</code>、<code>turretImageScale</code>）与该配置下全部实例的 <code>es/et/eu/ev</code> / 缓存贴图；③ 经典单位与建筑（<code>hoverTank</code>、<code>landFactory</code>）在 draw hook 中逐帧选 LOD；④ 队伍色变体按 LOD 懒生成并缓存；⑤ 导出脚本新增 267 项校验全部通过；⑥ <code>:core:test</code> 9/9 通过；headless 加载与 Skia 离屏实机帧在 zoom 0.32 / 1.0 / 2.2 / 2.5 / 3.0 / 4.0 / 4.5 下验证通过。</p></div>
+</section>
+
+<section id="shots">
+  <h2><span class="secno">01</span>实机前 / 后对比</h2><p class="sub">左：P1 等价 64px 单一 LOD 资源包；右：P1.1。两侧均由同一 Skia 离屏引擎、同一地图（<code>maps/menu_background/menu3.tmx</code>）、同一相机与帧数渲染，左图不是手绘示意。</p>
+
+  <h3>1.1 c_turret_t1 · zoom 4.0（最接近玩家反馈截图的视角）</h3>
+  <figure>
+    <img src="p1.1/screenshots/detail_c_turret_z40.png" alt="c_turret_t1 zoom 4.0 before/after detail">
+    <figcaption>左：64px 贴图被放大到约 155px 屏幕像素，面板线、铆钉、弹痕、灯条全部发糊；右：运行时选中 LOD1=256px（frame=256, imageScale=0.150944, es=256），细节与轮廓清晰。局部放大 ×2 显示。</figcaption>
+  </figure>
+  <div class="grid2">
+    <figure>
+      <img src="p1.1/screenshots/compare_c_turret_z22.png" alt="c_turret_t1 zoom 2.2 before/after">
+      <figcaption>c_turret_t1 · zoom 2.2（1:1 裁剪 380×380）：左 64px LOD3 → 右 128px LOD2。</figcaption>
+    </figure>
+    <figure>
+      <img src="p1.1/screenshots/c_turret_z40.png" alt="c_turret_t1 zoom 4.0 P1.1">
+      <figcaption>c_turret_t1 · P1.1 zoom 4.0 实机 1:1 裁剪（LOD1 256px）。</figcaption>
+    </figure>
+  </div>
+
+  <h3>1.2 c_tank / c_artillery · 高倍缩放</h3>
+  <figure>
+    <img src="p1.1/screenshots/detail_c_tank_z45.png" alt="c_tank zoom 4.5 before/after detail">
+    <figcaption>c_tank · zoom 4.5：左 64px 贴图（frame=64）被放大 1.93×；右 P1.1 选中 LOD1=256px（frame=256, imageScale=0.107142, es=256），迷彩分块、履带节、舱盖、观察窗、格栅与绿灯条可辨。局部放大 ×2。</figcaption>
+  </figure>
+  <figure>
+    <img src="p1.1/screenshots/detail_c_artillery_z45.png" alt="c_artillery zoom 4.5 before/after detail">
+    <figcaption>c_artillery · zoom 4.5：右图运行时选中 LOD0=512px（frame=512, imageScale=0.104911, es=512），炮口制退器、炮塔舱盖与铆钉清晰。局部放大 ×2。<b>（P1.1 旧造型；P1.2 已重制为严格俯视并修正比例，见 §07）</b></figcaption>
+  </figure>
+  <div class="grid2">
+    <figure>
+      <img src="p1.1/screenshots/compare_c_tank_z25.png" alt="c_tank zoom 2.5 before/after">
+      <figcaption>c_tank · zoom 2.5（1:1）：左 64px → 右 128px LOD2；车体绿色装甲条与舱盖更清楚。</figcaption>
+    </figure>
+    <figure>
+      <img src="p1.1/screenshots/compare_c_artillery_z22.png" alt="c_artillery zoom 2.2 before/after">
+      <figcaption>c_artillery · zoom 2.2（1:1）：左 64px → 右 256px LOD1。<b>（P1.1 旧造型；P1.2 已重制，见 §07）</b></figcaption>
+    </figure>
+  </div>
+
+  <h3>1.3 landFactory 与默认缩放</h3>
+  <div class="grid2">
+    <figure>
+      <img src="p1.1/screenshots/detail_landFactory_z30.png" alt="landFactory zoom 3.0 P1.1">
+      <figcaption>landFactory · P1.1 zoom 3.0（右为 LOD0=512px；左为 P1 等价 64px 单一 LOD）。局部放大 ×2。<b>（P1.1 旧造型；P1.2 已重制为紧凑俯视，见 §07）</b></figcaption>
+    </figure>
+    <figure>
+      <img src="p1.1/screenshots/compare_landFactory_z15.png" alt="landFactory zoom 1.5 before/after">
+      <figcaption>landFactory · zoom 1.5（1:1）：左 64px → 右 128px LOD2。<b>（P1.1 旧造型；P1.2 已重制，见 §07）</b></figcaption>
+    </figure>
+  </div>
+  <div class="grid2">
+    <figure>
+      <img src="p1.1/screenshots/compare_c_turret_z10.png" alt="c_turret_t1 zoom 1.0 before/after">
+      <figcaption>c_turret_t1 · 默认缩放 1.0（1:1）：P1.1 选择 64px LOD3，纹理由母版增强 + 导出后锐化，比 P1 的 64px 更干净。</figcaption>
+    </figure>
+    <figure>
+      <img src="p1.1/screenshots/overview_z10.jpg" alt="overview zoom 1.0 P1.1">
+      <figcaption>1280×720 全景（zoom 1.0）：5 个试点单位与经典像素单位混编显示，无尺寸/锚点/队伍色回归。</figcaption>
+    </figure>
+  </div>
+
+  <h3>1.4 运行时 LOD 选择实测（Skia 离屏帧）</h3>
+  <div class="tw"><table>
+    <thead><tr><th>单位</th><th>世界尺寸（zoom 1.0）</th><th>zoom 0.32</th><th>zoom 1.0</th><th>zoom 2.2</th><th>zoom 4.0</th><th>zoom 4.5 / 4.6</th></tr></thead>
+    <tbody>
+      <tr><td><code>c_tank</code></td><td>27.43 px</td><td>16px (LOD5)</td><td>32px (LOD4)</td><td>128px (LOD2)</td><td>128px (LOD2)</td><td>256px (LOD1)</td></tr>
+      <tr><td><code>hoverTank</code></td><td>27.68 px</td><td>16px (LOD5)</td><td>32px (LOD4)</td><td>128px (LOD2)</td><td>128px (LOD2)</td><td>256px (LOD1)</td></tr>
+      <tr><td><code>c_turret_t1</code></td><td>38.64 px</td><td>16px (LOD5)</td><td>64px (LOD3)</td><td>128px (LOD2)</td><td>256px (LOD1)</td><td>256px (LOD1)</td></tr>
+      <tr><td><code>c_artillery</code></td><td>53.71 px</td><td>32px (LOD4)</td><td>64px (LOD3)</td><td>256px (LOD1)</td><td>256px (LOD1)</td><td>512px (LOD0)</td></tr>
+      <tr><td><code>landFactory</code></td><td>73.57 px</td><td>32px (LOD4)</td><td>128px (LOD2)</td><td>256px (LOD1)</td><td>512px (LOD0)</td><td>512px (LOD0)</td></tr>
+    </tbody>
+  </table></div>
+  <p style="font-size:13px;color:#576962">实测探针（<code>CustomUnitConfig.frameWidth / imageScale / es</code>）：<code>c_tank</code> zoom 1.0 → frame=32, scale=0.857138, es=32；zoom 2.5 → frame=128, scale=0.214284, es=128；zoom 4.5 → frame=256, scale=0.107142, es=256。<code>c_turret_t1</code> zoom 1.0/2.2/4.0 → 64/128/256px。<code>c_artillery</code> zoom 4.5 → frame=512, scale=0.104911, es=512。世界尺寸 <code>frameWidth × imageScale</code> 在所有 LOD 下保持恒定（例：256×0.107142 = 128×0.214284 = 27.43px）。</p>
+</section>
+
+<section id="changes">
+  <h2><span class="secno">02</span>改动清单</h2><p class="sub">仅视觉层：玩法数值、碰撞半径（INI <code>radius</code>）、同步数据均未改动。</p>
+  <div class="tw"><table>
+    <thead><tr><th>文件 / 目录</th><th>改动</th></tr></thead>
+    <tbody>
+      <tr><td><code>tools/art-pipeline/imgproc.py</code></td><td>新增 <code>enhance_rgba()</code>（512px 母版：局部对比 0.16 / 非锐化 0.65 / 饱和度 1.12 / 轻微 S 曲线 0.06；仅 RGB、alpha 不变）与 <code>sharpen_resampled()</code>（小 LOD 后锐化）。</td></tr>
+      <tr><td><code>tools/art-pipeline/export_stylepack.py</code></td><td>LOD 阶梯扩为 6 级（512/256/128/64/32/16）；导出时对母版做细节增强、对各 LOD 分级后锐化（LOD1 0.32 → LOD3 0.72 → LOD5 0.50）；schema v2；运行时包写入全部 LOD；每级 LOD 生成图集；用增强后的合成图刷新 <code>art-src</code> 的 <code>preview*.png</code> / <code>icon.png</code>；校验从 52 项增至 <b>267 项</b>（含导出尺寸与运行时文件完整性）。</td></tr>
+      <tr><td><code>assets/stylepacks/realistic/</code></td><td>149 文件 / 4.50 MB；<code>manifest.json</code> 与 <code>units/&lt;id&gt;/unit.json</code> 升级为 schema v2（<code>defaultLod=1</code>、<code>lods=[512,256,128,64,32,16]</code>、<code>worldSize</code>、<code>turretWorldSize</code>、<code>fileBase</code>/<code>teamMaskBase</code>/<code>shadowBase</code>）；每单位含 <code>*@0..5.png</code>、<code>*.team@0..5.png</code>、<code>shadow@0..5.png</code>、<code>icon.png</code>。</td></tr>
+      <tr><td><code>art-export/realistic/</code></td><td>163 文件 / 9.16 MB；全部 LOD 图层、6 份图集（<code>atlases/units@0..5.png|json</code>）、<code>atlases/layers_units@1.png|json</code>、更新后的 override 与校验报告（<code>validation-report.md</code> 267/267 PASS）。</td></tr>
+      <tr><td><code>core/.../stylepack/RealisticStylePack.kt</code></td><td>schema v2 数据类；<code>StylePackLodPolicy</code>（<code>chooseLod(targetPx, lods)</code>，SUPERSAMPLE=1.15）；<code>LodTextures</code> 按单位 × LOD 懒加载并缓存原始贴图、mask、阴影与队伍色变体（INI 10 色数组、经典单位单色）；INI 解析时应用 <code>defaultLod=1</code>；新增 <code>prepareCustomUnit()</code> 在 <code>CustomUnit.c()</code> 绘制前按 zoom 切换配置并同步全部实例；<code>drawCustomUnitExtras()</code> 的炮管层跟随当前 LOD 与 <code>turretWorldSize/size</code>；经典单位/建筑逐帧选 LOD，世界尺寸改用 <code>worldSize</code>（与 LOD 无关）。</td></tr>
+      <tr><td><code>core/.../custom/CustomUnit.java</code></td><td><code>c(float)</code> 开头（读取 <code>getRenderScale()</code> / <code>drawShadow()</code> 之前）插入 <code>RealisticStylePack.prepareCustomUnit(this, gameEngine)</code>；新增 <code>rwxApplyLodFrame(int size)</code> 同步 <code>es/et/eu/ev</code> 并刷新 <code>baseTexture</code>/<code>shadowTexture</code>（有队伍走 <code>S()</code>，无队伍回退 <code>unitConfig</code>）。</td></tr>
+      <tr><td><code>core/src/test/.../stylepack/</code></td><td><code>StylePackTintTest</code> 更新为 v2 JSON 样例（5 测试）；新增 <code>StylePackLodPolicyTest</code>（4 测试：典型缩放、边界钳制、全 zoom 单调性、自定义阶梯顺序）。合计 9/9 通过。</td></tr>
+      <tr><td><code>tools/art-pipeline/README.md</code></td><td>更新 LOD 阶梯、schema v2、细节增强与运行时选择策略说明。</td></tr>
+      <tr><td><code>docs/P1-垂直切片交付报告.html</code> / <code>docs/RWX写实科幻美术与动画全量替换方案.html</code></td><td>补充 P1.1 更新说明与链接（P1 报告中“运行时固定 64px”的表述仅代表 P1 初始交付）。</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="design">
+  <h2><span class="secno">03</span>LOD 策略与实现要点</h2>
+  <div class="grid2">
+    <div class="card"><h4>选择规则</h4><p><code>targetPx = worldSize × engine.zoom</code>；<code>StylePackLodPolicy.chooseLod(targetPx, lods)</code> 返回满足 <code>lodSize ≥ targetPx × 1.15</code> 的最小 LOD 索引；若全部不满足取最大 LOD，若目标极小取最小 LOD。因 <code>engine.zoom</code> 已含桌面/Android 的密度缩放，所有后端共用同一规则。</p></div>
+    <div class="card"><h4>INI 单位切换</h4><p>配置级状态记录 <code>CustomUnitConfig → lod</code>（<code>IdentityHashMap</code>）。切换时重写 <code>baseTexture / image_turret / image_wreak / shadowTexture / teamColoredBaseTextures / teamColoredTurretTextures / frameWidth / frameHeight / imageScale / turretImageScale</code>（<code>turrets[*].offset*</code> 归零保持画布中心枢轴），并扫描 <code>BaseUnit.getGlobalUnitList()</code> 同步同配置所有实例的 <code>es/et/eu/ev</code> 与缓存贴图。世界尺寸恒定 ⇒ 碰撞半径、选块/包围盒不受影响。</p></div>
+    <div class="card"><h4>经典单位 / 建筑</h4><p><code>drawClassicUnit</code> / <code>drawClassicBuilding</code> 每帧按 zoom 取 <code>LodTextures</code>，<code>scale = worldSize / lodSize × unit.getRenderScale()</code>；阴影、残骸与主体同 LOD。队伍色只按实际绘制队伍懒生成单张变体。</p></div>
+    <div class="card"><h4>内存与启动开销</h4><p>LOD 贴图与队伍色变体只在首次使用时加载：默认缩放只加载 32/64/128px 小图；512px 及 10 色变体只在 zoom ≥ 约 4× 时按需生成。headless 加载 3 个 INI 试点单位总耗时 222ms（含写包解析），无感知卡顿。切换 LOD 不重新解析 INI，也不再清空动画配置。</p></div>
+  </div>
+  <div class="callout"><div class="ct">为什么仍然没有 mipmap</div><p>Skia / Slick / Android GLES / Canvas 四个后端目前都只做双线性过滤。P1.1 用“多级预生成 LOD + 1.15× 超采样”在软件层等价解决：只要贴图不小于屏幕像素的 1.15 倍，就不会放大模糊；同时最小化率被限制在约 2.3× 以内，避免无 mipmap 时的严重闪烁。后续若在渲染后端接入 mipmap，可把这套 LOD 阶梯作为 coarse LOD 保留或简化。</p></div>
+</section>
+
+<section id="verify">
+  <h2><span class="secno">04</span>验证记录</h2>
+  <div class="tw"><table>
+    <thead><tr><th>项目</th><th>结果</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td>导出校验</td><td><span class="b ok">267 / 267 PASS</span></td><td><code>python tools/art-pipeline/export_stylepack.py</code> → <code>art-export/realistic/validation-report.md</code>（5 个单位、6 级 LOD、源图层 512 / 透明度边距 / 导出尺寸 / 运行时文件完整性）。</td></tr>
+      <tr><td>单元测试</td><td><span class="b ok">9 / 9 PASS</span></td><td><code>gradlew :core:test</code>：<code>StylePackTintTest</code> 5 + <code>StylePackLodPolicyTest</code> 4。</td></tr>
+      <tr><td>Headless 加载</td><td><span class="b ok">PASS</span></td><td><code>gradlew :desktop:run --args="--headless --map=maps/menu_background/menu2.tmx --ticks=20"</code>：日志 <code>loaded manifest version=0.2.0-p1.1 defaultLod=1 units=5</code>，并成功覆盖 <code>c_artillery / c_tank / c_turret_t1</code>。</td></tr>
+      <tr><td>Skia 离屏实机帧</td><td><span class="b ok">PASS</span></td><td>12 张 1280×720 帧（zoom 0.32 / 1.0 / 1.5 / 2.2 / 2.5 / 3.0 / 4.0 / 4.5）：P1.1 资源包 vs P1 等价 64px 包各一轮；探针确认 <code>frame</code> / <code>imageScale</code> / <code>es</code> 随 zoom 正确切换，世界尺寸不变；图像无黑块、缺图、错位或队伍色丢失。</td></tr>
+      <tr><td>桌面便携版 / 安装包</td><td><span class="b part">待重建</span></td><td>资源包结构变更后需重新执行 <code>scripts\build-desktop.cmd dist</code> 与 <code>scripts\build-android.cmd release</code> 更新 <code>releases\</code>。</td></tr>
+      <tr><td>四端一致（G4）</td><td><span class="b part">待人工</span></td><td>本轮截图验证在 Skia 后端完成；Slick / Android GLES / Canvas 共用同一 LOD 选择与贴图切换代码（<code>useLinearFilter</code> 三端已有实现），仍需有窗口/真机人工确认。</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="limits">
+  <h2><span class="secno">05</span>已知限制与 P2 建议</h2>
+  <ul>
+    <li><b>mipmap 仍未实现</b>：当前靠 LOD 阶梯把最小化率压到 ≤ ~2.3×；极端小缩放（<code>zoom &lt; 0.15</code>，低于游戏最小缩放）不在覆盖范围。</li>
+    <li><b>512px 母版</b>：母版仍为 512px；若后续支持 4K + 最大缩放或把单位视觉尺寸放大，建议用 AI 重绘 1024px 母版再沿用同一 LOD 管线（<code>LOD0=1024</code> 或整体加倍）。</li>
+    <li><b>LOD 切换开销</b>：首次进入新 LOD 档会同步读取 PNG 并生成队伍色变体（256px 约数毫秒 / 512px 约十余毫秒）；如后续批量迁移担心卡顿，可预热相邻 LOD 或在加载界面预生成。</li>
+    <li><b>c_tank 仍为单层整图</b>：炮塔旋转/炮管后坐仍由 <code>c_turret_t1</code> 验证；P2 按计划拆 <code>turret</code> / <code>barrel</code> 层，并补 <code>landFactory</code> 生产门/建造动画层。</li>
+    <li><b>G1–G4 人工门槛</b>：五人盲测、原版 1px 叠加、200 单位性能基准、四端一致仍未完成。</li>
+  </ul>
+</section>
+
+<section id="repro">
+  <h2><span class="secno">06</span>复现命令</h2>
+<pre><code># 重新导出写实风格包（增强 + 6 级 LOD + 校验 + 运行时包）
+python tools/art-pipeline/export_stylepack.py
+
+# 单元测试
+.\gradlew.bat :core:test
+
+# headless 加载冒烟
+.\gradlew.bat :desktop:run --args="--headless --map=maps/menu_background/menu2.tmx --ticks=20"
+
+# 重建可分发产物（dist 安装包 / 单文件 JAR / Android APK，自动复制到 releases\）
+scripts\build-all.cmd -Desktop dist</code></pre>
+</section>
+
+<section id="p12">
+  <h2><span class="secno">07</span>P1.2 / P1.3 · c_artillery / landFactory 比例与俯视视角修正</h2>
+  <p class="sub">反馈一：“这俩单位大小和角度都很奇怪”；反馈二：“陆军工厂比例还是不对，看起来太大了，跟其他单位相比一点都不协调”。根因是 P1.1 母版使用 3/4 透视渲染且占位换算偏离原版；P1.2 修正 <code>c_artillery</code> 并完成第一版 landFactory 后，P1.3 又把 <code>landFactory</code> 进一步收窄、缩小并压低饱和度。</p>
+  <div class="callout warn"><div class="ct">问题定位</div>
+    <ul>
+      <li><b>c_artillery</b>：P1.1 写实稿内容占位 27.5×47（原版 24×47，宽 +15%），且带有 3/4 俯视透视——旋转到瞄准方向后看起来像“斜着立起来”；炮管相对车体偏短偏粗。</li>
+      <li><b>landFactory</b>：P1.1 写实稿内容占位 57.5×64.4（近似方形）并带外伸吊臂/坡道，3/4 前视透视让圆顶像“朝镜头立起来”；P1.2 首版改为 54.5×68（<code>worldSize</code> 77.71），仍比同场其它写实单位（<code>c_turret_t1</code> 31.8×32、<code>c_tank</code> 14.9×24）显得宽大突兀；P1.3 以原版不透明内容 48×68 为基准再收窄缩小到 <b>39.8×64</b>（<code>worldSize</code> 73.14），并采用更克制的蓝灰配色。</li>
+    </ul>
+  </div>
+  <div class="tw"><table>
+    <thead><tr><th>单位</th><th>原版像素画不透明占位</th><th>P1.1 内容占位</th><th>P1.2 首版</th><th>最终（P1.2 / P1.3）</th><th>最终 worldSize（画布）</th><th>视角 / 朝向</th></tr></thead>
+    <tbody>
+      <tr><td><code>c_artillery</code></td><td>24 × 47 px（72×47 三帧）</td><td>27.5 × 47 px（旧 3/4 透视）</td><td colspan="2"><b>19.2 × 47 px</b>（收窄为细长自行火炮）</td><td>53.71 px（内容高 47）</td><td>严格俯视，炮口朝上（0°），随主炮塔转向旋转</td></tr>
+      <tr><td><code>landFactory</code></td><td>48 × 68 px（front+back 不透明内容；画布 50×74）</td><td>57.5 × 64.4 px（过宽过矮 + 吊臂/坡道）</td><td>54.5 × 68.0 px（<code>worldSize</code> 77.71，仍偏大）</td><td><b>39.8 × 64.0 px</b>（收窄 27%、面积约 −32%）</td><td>73.14 px</td><td>严格俯视，工厂门朝下（不旋转，与原版一致）</td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid2">
+    <figure><img src="p1.2/screenshots/artillery_orig_vs_new.png" alt="c_artillery original pixel art vs P1.2 realistic art">
+      <figcaption>c_artillery：左 原版像素画（24×47）；右 P1.2/P1.3 写实母版（等高 47px 对比，内容 19.2×47）。细长车体 + 长炮管，炮口 0° 朝上。</figcaption></figure>
+    <figure><img src="p1.2/screenshots/landfactory_orig_vs_new.png" alt="landFactory original pixel art vs P1.3 realistic art">
+      <figcaption>landFactory：左 原版 front+back 不透明内容（48×68）；右 P1.3 写实母版（等高 68px 对比，内容 39.8×64）。比原版再窄约 17%，在写实单位群中不再压过其它单位。</figcaption></figure>
+  </div>
+  <h3>7.1 实机对照（Skia 离屏帧，1280×720）</h3>
+  <div class="grid2">
+    <figure><img src="p1.2/screenshots/engine_onoff_landFactory_z2.5.png" alt="landFactory zoom 2.5 original vs P1.3">
+      <figcaption>landFactory · zoom 2.5：左 原版像素画（关闭写实风格包，同一相机）；右 P1.3（<code>worldSize</code> 73.14 → 内容 39.8×64 世界 px，LOD1=256px）。轮廓比原版略窄，高度相近，门朝向一致。</figcaption></figure>
+    <figure><img src="p1.2/screenshots/landFactory_z3.5_on.png" alt="landFactory zoom 3.5 P1.3">
+      <figcaption>landFactory · P1.3 zoom 3.5（1:1，LOD0=512px）：俯视窄胶囊屋顶、两组风机、铆钉/锈迹与绿色冷却管清晰，配色较 P1.2 更克制。</figcaption></figure>
+  </div>
+  <div class="grid2">
+    <figure><img src="p1.2/screenshots/artillery_z2.2_on.png" alt="c_artillery zoom 2.2 P1.2">
+      <figcaption>c_artillery · zoom 2.2（1:1 裁剪 300×300，LOD1=256px）：按地图朝向旋转后仍为纯俯视，无旧版 3/4 透视造成的“倾斜”观感；红色炮口环 / 尾部灯条为队伍色（team 1）。</figcaption></figure>
+    <figure><img src="p1.2/screenshots/artillery_z4.5_on.png" alt="c_artillery zoom 4.5 P1.2">
+      <figcaption>c_artillery · zoom 4.5（1:1 裁剪，LOD0=512px）：炮口制退器、观察窗、储物箱、铆钉与迷彩细节清晰。</figcaption></figure>
+  </div>
+  <figure><img src="p1.2/screenshots/scale_context_z20_on.jpg" alt="P1.3 scale context on menu3 zoom 2.0">
+    <figcaption>P1.3 比例上下文（menu3，zoom 2.0）：左下为 P1.3 <code>landFactory</code>，与同屏原版像素建筑、车辆并排时大小协调，不再“压场”。</figcaption></figure>
+  <figure><img src="p1.2/screenshots/overview_z10.png" alt="overview zoom 1.0 P1.3">
+    <figcaption>1280×720 全景（zoom 1.0，P1.3）：5 个试点单位与经典像素单位混编，无尺寸 / 锚点 / 队伍色回归。</figcaption></figure>
+  <div class="callout ok"><div class="ct">P1.2 / P1.3 改动与验证</div>
+    <ul>
+      <li><b>素材</b>：<code>qwen-image-2.0</code> 生成严格俯视（orthographic top-down）母版（品红底 2048² PNG → 现有品红抠图/分层管线）。<code>c_artillery</code> 为细长自行火炮（P1.2，内容 19.2×47）；<code>landFactory</code> 经两轮生成：P1.2 首版 54.5×68 → P1.3 窄胶囊版（宽高比 0.62、更低饱和蓝灰、无吊臂/坡道、门在下方）39.8×64。<code>tools/art-pipeline/prepare_sources.py</code> 更新规格（c_artillery 高 47px、landFactory 高 64px）并新增 <code>--only</code> 参数。</li>
+      <li><b>导出</b>：<code>export_stylepack.py</code> 全量重跑，6 级 LOD / 队伍色 mask / 图标 / <code>art-src</code> 预览全部刷新，校验 <b>267/267 PASS</b>；运行时包 149 文件 / 4.50 MB，<code>art-export</code> 163 文件 / 9.16 MB（<code>landFactory</code> <code>worldSize</code> 73.57 → 77.71 → <b>73.14</b>；<code>c_artillery</code> <code>worldSize</code> 53.71 不变）。</li>
+      <li><b>队伍色 mask</b>：c_artillery 0.21%（炮口环 / 尾部灯条 / 侧条）、landFactory 0.56%（两侧冷却管 + 灯点）；tint 公式不变（<code>StylePackTintTest</code> 5/5）。</li>
+      <li><b>引擎</b>：无需改代码——LOD 策略（1.15× 超采样）自动适配新 <code>worldSize</code>；c_artillery 的 <code>lock_body_rotation_with_main_turret</code> 与 landFactory 的经典建筑 draw hook 行为保持不变。</li>
+      <li><b>验证</b>：<code>:core:test</code> 9/9；Skia 离屏实机帧覆盖 c_artillery zoom 1.5 / 2.2 / 3.0 / 4.5、landFactory zoom 1.0 / 1.5 / 2.5 / 3.0 / 3.5（含经典风格包开/关同相机对照）、比例上下文与全景；已重建 <code>releases\\RWX-1.2.0.exe</code> / <code>.jar</code> / <code>.apk</code>。</li>
+    </ul>
+  </div>
+  <p style="font-size:13px;color:#576962">复现：<code>python tools/art-pipeline/prepare_sources.py --raw &lt;raw dir&gt; --only c_artillery,landFactory</code> → <code>python tools/art-pipeline/export_stylepack.py</code>。母版提示词要点：orthographic top-down / straight-down view、no perspective tilt、magenta #FF00FF background；c_artillery 为细长自行火炮（width ≈ half height，炮口朝上）；landFactory 为窄胶囊机库（width ≈ two thirds of height，门在下、无吊臂、无外伸坡道、muted blue-grey 配色）。</p>
+</section>
+
+</main>
+<footer><div class="fi"><span>RWX · P1.1 写实美术细节与运行时 LOD 优化 · 2026-12-27</span><span>相关：<a href="P0-写实美术规范与资产需求矩阵.html">P0 规范</a> · <a href="P1-垂直切片交付报告.html">P1 交付报告</a> · <a href="RWX写实科幻美术与动画全量替换方案.html">主方案</a></span></div></footer>
+</body></html>

@@ -1,0 +1,182 @@
+
+    <!-- 3 资产需求矩阵 -->
+    <section id="matrix">
+      <div class="sec-head"><span class="sec-no">03</span><h2 class="title">资产需求矩阵（121 条）</h2></div>
+      <p class="sec-sub">每条图册单位映射到仓库中的真实来源，并给出写实包需要产出的图层、动画状态、复杂度与建议批次。支持搜索与筛选；点击行展开来源路径、原版图像与备注。</p>
+
+      <div class="kv" aria-label="现有资产统计">
+        {{EXISTING_CHIPS}}
+      </div>
+
+      <div class="dl-row">
+        <a class="dl" href="p0/asset-matrix.csv" download>↓ asset-matrix.csv（{{CSV_KB}} KB）</a>
+        <a class="dl" href="p0/asset-matrix.json" download>↓ asset-matrix.json（{{JSON_KB}} KB）</a>
+        <a class="dl" href="p0/summary.json" download>↓ summary.json</a>
+      </div>
+
+      <h3><span class="tag">3.1</span>批次汇总</h3>
+      <div class="table-wrap">
+        {{WAVE_TABLE}}
+      </div>
+      <p class="small">人日为内容制作粗估（美术 + 绑定 + 单单位 QA），不含引擎改造、流水线工具、特效 / UI 重绘与系统测试；这些由主方案工作包 C / E 的单列工期覆盖。P1 切片实测后会校准该估算。</p>
+
+      <h3><span class="tag">3.2</span>风格原型（rig）分布</h3>
+      <div class="kv" aria-label="rig 分布">
+        {{RIG_CHIPS}}
+      </div>
+
+      <h3><span class="tag">3.3</span>交互式矩阵</h3>
+      <div class="mx-toolbar">
+        <div class="mx-row">
+          <div class="mx-search"><input id="mxSearch" type="search" placeholder="搜索单位名称 / key / 来源 / 备注…" aria-label="搜索资产矩阵" autocomplete="off"></div>
+          <div class="mx-waves" id="mxWaves" role="group" aria-label="按批次筛选"></div>
+        </div>
+        <div class="mx-row">
+          <div class="mx-selects">
+            <label>风格原型 <select id="mxRig"><option value="">全部</option></select></label>
+            <label>来源 <select id="mxSource">
+              <option value="">全部</option>
+              <option value="ini">INI 自定义单位</option>
+              <option value="classic">硬编码 Java 类</option>
+              <option value="builtin_mod">内置模组</option>
+            </select></label>
+            <label>复杂度 <select id="mxCx">
+              <option value="">全部</option>
+              <option value="S">S（0.25–0.5 人日）</option>
+              <option value="M">M（0.75–1.25 人日）</option>
+              <option value="L">L（1.5–2.5 人日）</option>
+              <option value="XL">XL（3–5 人日）</option>
+            </select></label>
+          </div>
+          <span class="mx-count" id="mxCount"></span>
+        </div>
+      </div>
+
+      <div class="mx-wrap">
+        <table class="mx" id="mxTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>批次</th>
+              <th>单位</th>
+              <th>风格原型</th>
+              <th>来源</th>
+              <th>现有层</th>
+              <th>目标资产（写实包）</th>
+              <th>复杂度</th>
+              <th>人日</th>
+            </tr>
+          </thead>
+          <tbody id="mxRows"></tbody>
+        </table>
+        <div class="mx-empty" id="mxEmpty" hidden>没有匹配的单位，试试调整搜索词或筛选条件。</div>
+      </div>
+      <p class="small">列说明：<strong>现有层</strong> 中 <span class="mini">B</span> body、<span class="mini t">T</span> turret、<span class="mini w">W</span> wreak、<span class="mini">Back</span> 背层、<span class="mini">Arm×N</span> 旋转部件、<span class="mini r">Shield</span> 护盾、<span class="mini">Nf</span> 帧数；<strong>来源</strong> <span class="badge green">INI</span> / <span class="badge amber">CLASSIC</span> / <span class="badge purple">MOD</span>。<strong>目标资产 / 状态</strong>为按 rig 模板推导的写实包需求，详细来源路径与原版图像在点击行后展开。</p>
+    </section>
+
+    <!-- 4 命名与锚点规范 -->
+    <section id="naming">
+      <div class="sec-head"><span class="sec-no">04</span><h2 class="title">命名、目录与清单规范</h2></div>
+      <p class="sec-sub">让 121 个单位可以批量生产、脚本导出、自动校验，并且不破坏现有 INI 玩法数据。</p>
+
+      <h3><span class="tag">4.1</span>目录结构（源 → 导出 → 运行时）</h3>
+<pre><code>art-src/units/&lt;unitId&gt;/              <span class="c"># 源资产（唯一真源，进版本库）</span>
+  unit.json                        <span class="c"># rig / 图层 / 锚点 / 状态清单</span>
+  layers/
+    body.png                       <span class="c"># 512×512 主画布，直通 alpha</span>
+    turret.png
+    barrel.png                     <span class="c"># 可选：可后坐 / 可俯仰炮管</span>
+    wreak.png                      <span class="c"># 残骸（与 body 同锚点）</span>
+    body.team.png                  <span class="c"># 队伍色 mask（白=染色）</span>
+    turret.team.png
+    body.emit.png                  <span class="c"># 可选：自发光 mask</span>
+    <span class="c"># 分件（自有画布 + 局部 pivot）：arm_l.png / arm_r.png / leg_*.png / rotor.png / door.png …</span>
+  icon.png                         <span class="c"># 128×128 透明底图标</span>
+  preview.png                      <span class="c"># QA 合成预览（不导出）</span>
+
+art-export/realistic/              <span class="c"># 构建产物（脚本生成，可清理重建）</span>
+  units/&lt;unitId&gt;/
+    body@0.png  body@1.png  body@2.png     <span class="c"># LOD0 512 / LOD1 256 / LOD2 128</span>
+    turret@0.png …  wreak@0.png …  body.team@1.png …
+    unit.json                      <span class="c"># 导出清单副本（含尺寸 / 锚点 / 校验和）</span>
+  atlases/units@1.png + units@1.json       <span class="c"># 图集与区域表</span>
+  overrides/&lt;unitId&gt;.ini          <span class="c"># 仅 [graphics] 覆盖（构建期生成）</span>
+
+assets/stylepacks/realistic/       <span class="c"># 运行时风格包（P1 确定最终路径；纳入 generateAssetList）</span>
+  units/&lt;unitId&gt;/…  atlases/…  manifest.json
+</code></pre>
+
+      <h3><span class="tag">4.2</span>命名规则</h3>
+      <div class="table-wrap">
+        <table class="wide">
+          <thead><tr><th>对象</th><th>规则</th><th>示例</th></tr></thead>
+          <tbody>
+            <tr><td>unitId（目录名 / 文件名前缀）</td><td>直接用图册 <code>key</code>，区分大小写、不翻译、不改写；唯一例外：<code>nautilusSubmarine</code> 的运行时 INI 名为 <code>nautilusSubmarineLand</code>，记录在 <code>unit.json.runtimeName</code>。</td><td><code>c_tank</code>、<code>heavyTank</code>、<code>extractorT3_overclocked</code></td></tr>
+            <tr><td>图层 role</td><td>固定词表，小写 snake_case：<code>body</code>、<code>turret</code>、<code>barrel</code>、<code>wreak</code>、<code>back</code>、<code>arm_l</code>、<code>arm_r</code>、<code>leg_l</code>、<code>leg_r</code>、<code>rotor</code>、<code>door</code>、<code>crane</code>、<code>radar</code>、<code>glow</code>、<code>shield</code>。同类多个加两位序号：<code>turret_01</code>、<code>leg_01</code>。</td><td><code>turret.png</code>、<code>leg_02.png</code></td></tr>
+            <tr><td>状态 / 形态变体</td><td>需要 `__variant` 后缀（双下划线）；仅用于 T2 / 落地 / 部署等确有必要区分的形态。</td><td><code>body__t2.png</code>、<code>turret__landed.png</code></td></tr>
+            <tr><td>mask</td><td><code>&lt;role&gt;.team.png</code>、<code>&lt;role&gt;.emit.png</code>；与目标层同画布、同尺寸。</td><td><code>turret.team.png</code></td></tr>
+            <tr><td>导出 LOD</td><td><code>&lt;role&gt;@&lt;lod&gt;.png</code>，lod ∈ {0, 1, 2}，对应长边 512 / 256 / 128。</td><td><code>body@1.png</code></td></tr>
+            <tr><td>override INI</td><td><code>overrides/&lt;unitId&gt;.ini</code>；只允许 <code>[graphics]</code> 节；不复制 / 不修改任何玩法字段。</td><td><code>overrides/c_tank.ini</code></td></tr>
+            <tr><td>禁止</td><td>空格、中文文件名、版本号后缀（<code>_v2</code> / <code>_final</code> / <code>_new</code>）、临时批次名；同一 unitId 内不重名。</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><span class="tag">4.3</span><code>unit.json</code> 字段与示例</h3>
+      <div class="table-wrap">
+        <table class="wide">
+          <thead><tr><th>字段</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>schemaVersion</code></td><td>清单格式版本，当前 <code>1</code>；字段扩展保持向后兼容。</td></tr>
+            <tr><td><code>unitId</code> / <code>runtimeName</code> / <code>catalogIndex</code></td><td>图册 key、运行时 INI <code>name</code>（或硬编码类标识）、图册序号（0–120）。</td></tr>
+            <tr><td><code>rig</code></td><td>19 种风格原型之一（<code>tracked</code>、<code>hover</code>、<code>rotor</code>、<code>multi_leg</code>、<code>building_factory</code>、<code>bug_melee</code> 等）。</td></tr>
+            <tr><td><code>source</code></td><td><code>{ type: "ini" | "classic" | "builtin_mod", ref, drawables[] }</code>；记录原版来源，便于校验与回退。</td></tr>
+            <tr><td><code>canvas</code></td><td><code>{ lod0: 512, occupiedLongEdge: [min,max], safeMargin: 0.06 }</code>；内容长边范围与安全边距。</td></tr>
+            <tr><td><code>orientation</code></td><td>固定语义：<code>0deg = up (-Y), clockwise positive</code>。</td></tr>
+            <tr><td><code>anchor</code></td><td><code>{ pivot, turretPivot, muzzles[], exhausts[] }</code>；归一化坐标（0–1，相对 512 主画布左上角）。</td></tr>
+            <tr><td><code>layers[]</code></td><td><code>{ id, role, file, z, rotatesWith, pivot?, mount?, masks{team,emit}, lod }</code>；<code>z</code> 为绘制顺序；分件层给局部 <code>pivot</code> 与相对父层的 <code>mount</code>。</td></tr>
+            <tr><td><code>states[]</code></td><td><code>{ id, type: "procedural" | "frames" | "switch", params | frames | layer }</code>；与 §2.7 的状态表对应。</td></tr>
+            <tr><td><code>lods</code> / <code>icon</code> / <code>notes</code></td><td>导出档位列表、图标文件、美术备注（如“六足、炮塔偏后”）。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">示例（<code>c_tank</code>，<code>art-src/units/c_tank/unit.json</code>；其中像素与角度数值仅作格式示意，P1 按实际资产填写）：</p>
+<pre><code>{
+  <span class="k">"schemaVersion"</span>: 1,
+  <span class="k">"unitId"</span>: <span class="s">"c_tank"</span>,
+  <span class="k">"runtimeName"</span>: <span class="s">"c_tank"</span>,
+  <span class="k">"catalogIndex"</span>: 0,
+  <span class="k">"rig"</span>: <span class="s">"tracked"</span>,
+  <span class="k">"source"</span>: { <span class="k">"type"</span>: <span class="s">"ini"</span>, <span class="k">"ref"</span>: <span class="s">"assets/units/tanks/tank.ini"</span>, <span class="k">"drawables"</span>: [] },
+  <span class="k">"canvas"</span>: { <span class="k">"lod0"</span>: 512, <span class="k">"occupiedLongEdge"</span>: [420, 460], <span class="k">"safeMargin"</span>: 0.06 },
+  <span class="k">"orientation"</span>: <span class="s">"0deg = up (-Y), clockwise positive"</span>,
+  <span class="k">"anchor"</span>: {
+    <span class="k">"pivot"</span>: [0.5, 0.5], <span class="k">"turretPivot"</span>: [0.5, 0.5],
+    <span class="k">"muzzles"</span>: [[0.5, 0.07]], <span class="k">"exhausts"</span>: [[0.36, 0.88], [0.64, 0.88]]
+  },
+  <span class="k">"layers"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"body"</span>,   <span class="k">"role"</span>: <span class="s">"body"</span>,   <span class="k">"file"</span>: <span class="s">"layers/body.png"</span>,   <span class="k">"z"</span>: 10, <span class="k">"rotatesWith"</span>: <span class="s">"body"</span>,   <span class="k">"masks"</span>: { <span class="k">"team"</span>: <span class="s">"layers/body.team.png"</span>, <span class="k">"emit"</span>: <span class="s">"layers/body.emit.png"</span> } },
+    { <span class="k">"id"</span>: <span class="s">"turret"</span>, <span class="k">"role"</span>: <span class="s">"turret"</span>, <span class="k">"file"</span>: <span class="s">"layers/turret.png"</span>, <span class="k">"z"</span>: 20, <span class="k">"rotatesWith"</span>: <span class="s">"turret"</span>, <span class="k">"masks"</span>: { <span class="k">"team"</span>: <span class="s">"layers/turret.team.png"</span> } },
+    { <span class="k">"id"</span>: <span class="s">"barrel"</span>, <span class="k">"role"</span>: <span class="s">"barrel"</span>, <span class="k">"file"</span>: <span class="s">"layers/barrel.png"</span>, <span class="k">"z"</span>: 21, <span class="k">"rotatesWith"</span>: <span class="s">"turret"</span>, <span class="k">"pivot"</span>: [0.5, 0.78], <span class="k">"masks"</span>: {} },
+    { <span class="k">"id"</span>: <span class="s">"wreak"</span>,  <span class="k">"role"</span>: <span class="s">"wreak"</span>,  <span class="k">"file"</span>: <span class="s">"layers/wreak.png"</span>,  <span class="k">"z"</span>: 5,  <span class="k">"rotatesWith"</span>: <span class="s">"none"</span>,   <span class="k">"masks"</span>: {} }
+  ],
+  <span class="k">"states"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"idle"</span>, <span class="k">"type"</span>: <span class="s">"procedural"</span> },
+    { <span class="k">"id"</span>: <span class="s">"move"</span>, <span class="k">"type"</span>: <span class="s">"procedural"</span>, <span class="k">"params"</span>: { <span class="k">"treadScroll"</span>: <span class="s">"speed"</span>, <span class="k">"bob"</span>: 0 } },
+    { <span class="k">"id"</span>: <span class="s">"aim"</span>,  <span class="k">"type"</span>: <span class="s">"procedural"</span>, <span class="k">"params"</span>: { <span class="k">"rotateLayer"</span>: <span class="s">"turret"</span>, <span class="k">"pivot"</span>: <span class="s">"turretPivot"</span> } },
+    { <span class="k">"id"</span>: <span class="s">"fire"</span>, <span class="k">"type"</span>: <span class="s">"procedural"</span>, <span class="k">"params"</span>: { <span class="k">"recoil"</span>: [<span class="s">"barrel"</span>, 0.06, 0.24] } },
+    { <span class="k">"id"</span>: <span class="s">"dead"</span>, <span class="k">"type"</span>: <span class="s">"switch"</span>, <span class="k">"layer"</span>: <span class="s">"wreak"</span> }
+  ],
+  <span class="k">"lods"</span>: [512, 256, 128],
+  <span class="k">"icon"</span>: <span class="s">"icon.png"</span>
+}</code></pre>
+
+      <h3><span class="tag">4.4</span>导出与运行时接入</h3>
+      <ol>
+        <li><strong>导出脚本（P2 落地）</strong>：读取 <code>art-src/units/&lt;unitId&gt;/unit.json</code> → 校验尺寸 / 透明边 / 锚点 / mask 对齐 → 生成 <code>@0/@1/@2</code> 三档 PNG → 打包图集与 atlas JSON → 生成 <code>overrides/&lt;unitId&gt;.ini</code>（只含 <code>[graphics]</code> 字段与换算后的 <code>imageScale</code> / <code>turretImageScale</code>）→ 输出校验报告。</li>
+        <li><strong>运行时风格包（P1 落地）</strong>：设置中提供「经典 / 写实」切换；启用写实时只替换图形资源与 <code>[graphics]</code> 字段；未转换单位自动回退经典资源；<strong>玩法数值、碰撞半径、射程、移动与网络同步数据一律不变</strong>（纯客户端视觉）。</li>
+        <li><strong>硬编码单位（31 条经典 Java 类）</strong>：P1 用 <code>hoverTank</code>（<code>HoverTankUnit</code>）与 <code>landFactory</code>（<code>LandFactory</code>）验证统一方案——在渲染层做 drawable → 写实图层的映射覆盖或注入 graphics override，不修改玩法类逻辑；验证通过后推广到其余 29 条硬编码条目。</li>
+        <li><strong>模组与自定义单位</strong>：写实包只覆盖内置单位清单；模组单位 / 模组同名覆盖优先于写实包，不启动写实替换。</li>
+        <li><strong>回滚</strong>：原始经典资源与 INI 保持原样；写实包独立目录 + 开关；任何阶段可一键退回经典风格。</li>
+      </ol>
+    </section>

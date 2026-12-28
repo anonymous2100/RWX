@@ -2447,6 +2447,8 @@ public class CustomUnitConfigParser {
                 if (modInfo != null) {
                     modInfo.imageMemory++;
                 }
+                // RWX hook: realistic style pack graphics override (pilot slice)
+                io.github.rwx.stylepack.RealisticStylePack.applyToUnitConfig(customUnitConfig);
                 synchronized (CustomUnitConfig.allConfigs) {
                     CustomUnitConfig.allConfigs.add(customUnitConfig);
                 }

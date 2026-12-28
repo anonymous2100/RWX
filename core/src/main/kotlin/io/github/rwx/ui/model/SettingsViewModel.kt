@@ -114,6 +114,7 @@ class SettingsModel {
     val showWaypoints: MutableState<Boolean> = mutableStateOf(true)
     val showZoomButton: MutableState<Boolean> = mutableStateOf(true)
     val showFps: MutableState<Boolean> = mutableStateOf(false)
+    val realisticStylePack: MutableState<Boolean> = mutableStateOf(true)
     val renderClouds: MutableState<Boolean> = mutableStateOf(false)
     val renderDoubleScale: MutableState<Boolean> = mutableStateOf(false)
     val softFogFading: MutableState<Boolean> = mutableStateOf(false)
@@ -208,6 +209,7 @@ class SettingsViewModel(val model: SettingsModel) {
         add(SettingToggle(I18n.settings.display.renderClouds, model.renderClouds))
         add(SettingToggle(I18n.settings.display.showWarLogOnScreen, model.showWarLogOnScreen))
         add(SettingToggle(I18n.settings.display.showFps, model.showFps))
+        add(SettingToggle(I18n.settings.display.realisticStylePack, model.realisticStylePack))
         if (isAndroidPlatform()) {
             add(SettingToggle(I18n.settings.`interface`.classicInterface, model.classicInterface))
         }

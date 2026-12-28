@@ -2388,6 +2388,23 @@ public class CustomUnit extends MovableUnit implements TransportUnitInterface, U
         return I;
     }
 
+    /**
+     * RWX style-pack LOD hook: keep the per-unit pixel extents (used as the sprite source rect and for
+     * bounds) and the cached base/shadow textures in sync after the shared config switched LOD.
+     */
+    public void rwxApplyLodFrame(int size) {
+        this.es = size;
+        this.et = size;
+        this.eu = size * 0.5f;
+        this.ev = size * 0.5f;
+        if (this.team != null) {
+            S();
+        } else {
+            this.baseTexture = this.unitConfig.baseTexture;
+            this.shadowTexture = this.unitConfig.shadowTexture;
+        }
+    }
+
     @Override
     // com.corrodinggames.rts.game.units.OrderableUnit, com.corrodinggames.rts.game.units.BaseUnit, com.corrodinggames.rts.gameFramework.GameObject
     public boolean c(float f) {
@@ -2400,6 +2417,8 @@ public class CustomUnit extends MovableUnit implements TransportUnitInterface, U
             CustomUnitLegController.a(this, f, false, false);
         }
         GameEngine gameEngine = GameEngine.getInstance();
+        // RWX hook: sync realistic style-pack LOD before size/scale/textures are read for this draw
+        io.github.rwx.stylepack.RealisticStylePack.prepareCustomUnit(this, gameEngine);
         GraphicsEngine graphicsEngine = gameEngine.renderGraphicsEngine;
         Paint renderPaint = getRenderPaint();
         float maxHealth = getRenderScale();
@@ -2455,6 +2474,8 @@ public class CustomUnit extends MovableUnit implements TransportUnitInterface, U
         RenderRegistry.drawPreFire(this, gameEngine);
         RenderRegistry.drawPostFire(this, gameEngine);
         GameViewUtils.a((OrderableUnit) this);
+        // RWX hook: draw extra realistic style-pack layers (barrel) on top of the turret layer
+        io.github.rwx.stylepack.RealisticStylePack.drawCustomUnitExtras(this, gameEngine);
         if (this.legInstances != null && !z && customUnitConfig.drawLegsOverBody) {
             CustomUnitLegController.a(this, f, true, false);
         }

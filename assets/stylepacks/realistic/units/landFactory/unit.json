@@ -1,0 +1,56 @@
+{
+ "schemaVersion": 2,
+ "unitId": "landFactory",
+ "runtimeName": "landFactory",
+ "rig": "building_factory",
+ "entryType": "classic",
+ "defaultLod": 1,
+ "worldSize": 73.1428,
+ "turretWorldSize": 73.1428,
+ "lods": [
+  512,
+  256,
+  128,
+  64,
+  32,
+  16
+ ],
+ "canvas": 512,
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [],
+  "exhausts": [
+   [
+    0.78,
+    0.3
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "z": 5,
+   "rotatesWith": "none",
+   "fileBase": "wreak"
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "z": 10,
+   "rotatesWith": "none",
+   "fileBase": "body",
+   "teamMaskBase": "body.team"
+  }
+ ],
+ "shadowBase": "shadow",
+ "icon": "icon.png",
+ "building": true
+}

@@ -37,6 +37,7 @@ bin/
 
 ### Release signing and generated packages ###
 /android/release/
+/releases/
 /assets/builtin_mods/*.jar
 *.jks
 *.keystore

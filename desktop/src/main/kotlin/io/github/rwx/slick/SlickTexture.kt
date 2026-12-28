@@ -30,6 +30,11 @@ class SlickTexture(
 
     fun image(): Image? = image
 
+    override fun useLinearFilter(enable: Boolean) {
+        super.useLinearFilter(enable)
+        image?.setFilter(if (enable) Image.FILTER_LINEAR else Image.FILTER_NEAREST)
+    }
+
     override fun a(): String? = sourceKey ?: super.a()
 
     override fun a(width: Int, height: Int, copyPixels: Boolean): Texture = inContext {

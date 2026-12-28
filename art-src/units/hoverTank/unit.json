@@ -1,0 +1,129 @@
+{
+ "schemaVersion": 1,
+ "unitId": "hoverTank",
+ "runtimeName": "hoverTank",
+ "catalogIndex": 2,
+ "rig": "hover",
+ "source": {
+  "type": "classic",
+  "ref": "HoverTankUnit",
+  "drawables": [
+   "assets/drawable/hover_tank.png",
+   "assets/drawable/hover_tank_dead.png",
+   "assets/drawable/hover_tank_shadow.png"
+  ]
+ },
+ "canvas": {
+  "lod0": 512,
+  "contentBox": [
+   364,
+   444,
+   34
+  ],
+  "safeMargin": 0.06
+ },
+ "orientation": "0deg = up (-Y), clockwise positive",
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [
+   [
+    0.5,
+    0.12
+   ]
+  ],
+  "exhausts": [
+   [
+    0.27,
+    0.86
+   ],
+   [
+    0.73,
+    0.86
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "file": "layers/wreak.png",
+   "z": 5,
+   "rotatesWith": "none",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 80,
+    "y": 41,
+    "w": 351,
+    "h": 430,
+    "maxDim": 430,
+    "margin": 41
+   },
+   "masks": {}
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "file": "layers/body.png",
+   "z": 10,
+   "rotatesWith": "body",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 74,
+    "y": 34,
+    "w": 364,
+    "h": 444,
+    "maxDim": 444,
+    "margin": 34
+   },
+   "masks": {
+    "team": "layers/body.team.png"
+   },
+   "teamMaskCoveragePct": 0.95
+  }
+ ],
+ "shadow": "layers/shadow.png",
+ "icon": "icon.png",
+ "world": {
+  "mode": "height",
+  "oldWorldHeight": 24.0,
+  "oldFootprint": [
+   17,
+   24
+  ],
+  "note": "classic HoverTankUnit draws hover_tank.png 17x24 at 1:1 world px",
+  "worldScale": 0.054054
+ },
+ "states": [
+  {
+   "id": "idle",
+   "type": "procedural",
+   "note": "hover bob + thruster glow"
+  },
+  {
+   "id": "move",
+   "type": "procedural",
+   "params": {
+    "bob": true
+   }
+  },
+  {
+   "id": "dead",
+   "type": "switch",
+   "layer": "wreak"
+  }
+ ],
+ "notes": "P1 试点：硬编码 Java 单位（HoverTankUnit / drawable），验证经典单位接管分支与悬浮浮动。"
+}

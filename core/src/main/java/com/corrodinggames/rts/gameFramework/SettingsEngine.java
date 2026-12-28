@@ -78,6 +78,9 @@ public class SettingsEngine {
 
     public boolean showFps;
 
+    /** RWX: use the realistic sci-fi style pack for supported units (see RealisticStylePack). */
+    public boolean realisticStylePack = true;
+
     public boolean newRender;
 
     public boolean shaderEffects;
@@ -314,6 +317,7 @@ public class SettingsEngine {
         this.useCircleSelect = getBooleanPref("useCircleSelect", false);
         this.showZoomButton = getBooleanPref("showZoomButton", true);
         this.showFps = getBooleanPref("showFps", false);
+        this.realisticStylePack = getBooleanPref("realisticStylePack", true);
         this.newRender = getBooleanPref("newRender", false);
         this.shaderEffects = getBooleanPref("shaderEffects", false);
         this.teamShaders = getBooleanPref("teamShaders", false);
@@ -489,6 +493,7 @@ public class SettingsEngine {
         editorEdit.putBoolean("useCircleSelect", this.useCircleSelect);
         editorEdit.putBoolean("showZoomButton", this.showZoomButton);
         editorEdit.putBoolean("showFps", this.showFps);
+        editorEdit.putBoolean("realisticStylePack", this.realisticStylePack);
         editorEdit.putBoolean("newRender", this.newRender);
         editorEdit.putBoolean("shaderEffects", this.shaderEffects);
         editorEdit.putBoolean("teamShaders", this.teamShaders);

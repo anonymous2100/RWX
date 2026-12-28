@@ -1,0 +1,124 @@
+{
+ "schemaVersion": 1,
+ "unitId": "c_artillery",
+ "runtimeName": "c_artillery",
+ "catalogIndex": 12,
+ "rig": "tracked",
+ "source": {
+  "type": "ini",
+  "ref": "assets/units/tanks/artillery.ini",
+  "drawables": []
+ },
+ "canvas": {
+  "lod0": 512,
+  "contentBox": [
+   183,
+   448,
+   32
+  ],
+  "safeMargin": 0.06
+ },
+ "orientation": "0deg = up (-Y), clockwise positive",
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [
+   [
+    0.5,
+    0.065
+   ]
+  ],
+  "exhausts": [
+   [
+    0.36,
+    0.9
+   ],
+   [
+    0.64,
+    0.9
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "file": "layers/wreak.png",
+   "z": 5,
+   "rotatesWith": "none",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 170,
+    "y": 36,
+    "w": 172,
+    "h": 440,
+    "maxDim": 440,
+    "margin": 36
+   },
+   "masks": {}
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "file": "layers/body.png",
+   "z": 10,
+   "rotatesWith": "body",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 164,
+    "y": 32,
+    "w": 183,
+    "h": 448,
+    "maxDim": 448,
+    "margin": 32
+   },
+   "masks": {
+    "team": "layers/body.team.png"
+   },
+   "teamMaskCoveragePct": 0.21
+  }
+ ],
+ "shadow": "layers/shadow.png",
+ "icon": "icon.png",
+ "world": {
+  "mode": "height",
+  "oldWorldHeight": 47.0,
+  "oldFootprint": [
+   24,
+   47
+  ],
+  "note": "artillery.ini frame 72x47 / 3 = 24x47, imageScale 1.0 -> 24x47 world px; P1.2 top-down slim hull: content 448px tall -> 47px, width ~19px",
+  "worldScale": 0.104911
+ },
+ "states": [
+  {
+   "id": "idle",
+   "type": "procedural"
+  },
+  {
+   "id": "move",
+   "type": "procedural",
+   "params": {
+    "treadScroll": "speed"
+   }
+  },
+  {
+   "id": "dead",
+   "type": "switch",
+   "layer": "wreak"
+  }
+ ],
+ "notes": "P1 试点：无独立 image_turret 的自行火炮（炮管并入 body），验证 INI 接管与整体后坐。"
+}

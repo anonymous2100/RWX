@@ -1,0 +1,290 @@
+
+    <!-- 5 试点 -->
+    <section id="pilot">
+      <div class="sec-head"><span class="sec-no">05</span><h2 class="title">P1 试点单位与验收门槛</h2></div>
+      <p class="sec-sub">从 121 条中选 5 条覆盖「INI / 硬编码类、车辆 / 炮塔 / 建筑」的最小组合，用 3–4 周打通全链路并校准工时。</p>
+
+      <div class="pilots">
+        {{PILOT_CARDS}}
+      </div>
+
+      <h3><span class="tag">GATES</span>P1 验收门槛（全部通过才进入 P2 批产）</h3>
+      <div class="table-wrap">
+        <table class="wide">
+          <thead><tr><th>门槛</th><th>验收标准</th><th>测量方式</th></tr></thead>
+          <tbody>
+            <tr><td>G1 可读性</td><td>5 人盲测（48px / 96px 剪影与成品截图）至少 4/5 正确指出兵种；四队色切换后可辨</td><td>盲测记录表 + 截图存档</td></tr>
+            <tr><td>G2 视觉与对齐</td><td>与原版同位叠加误差 ≤ 1px（LOD1）；无品红 / 白边 / 鬼影；残骸、队伍色、炮塔旋转、后坐正常</td><td>叠加对比图 + 逐项 QA 清单</td></tr>
+            <tr><td>G3 性能</td><td>200 单位同屏 60 FPS（5 类试点各 40 个）；桌面 GPU 帧时间 ≤ 16.6ms；记录显存增量与加载耗时</td><td>基准场景（Slick、Skia；Android GLES / Canvas）</td></tr>
+            <tr><td>G4 四端一致</td><td>Slick / Skia / Android GLES / Canvas 在线性过滤 + mipmap 下的同帧截图一致（像素差异 ±2% 内）</td><td>四端同帧截图对比</td></tr>
+            <tr><td>G5 流水线</td><td>5 个单位全部由脚本导出（<code>unit.json</code> → LOD → 图集 → override → 校验报告），无手工改 INI</td><td>导出日志 + 校验报告</td></tr>
+            <tr><td>G6 兼容</td><td>经典 / 写实一键切换；未转换单位自动回退；模组单位不受影响；联机 / 回放不涉及任何视觉同步数据</td><td>手测 + 回放回归</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout plain">
+        <div class="ct">P1 需要顺带回答的问题</div>
+        <p>① 单单位真实工时（对照矩阵粗估 0.25–1.25 人日）与返工率；② 硬编码单位（<code>hoverTank</code>、<code>landFactory</code>）的统一接入方案；③ 线性过滤 / mipmap 在四端的支持现状与性能开销；④ 建筑前后层 / 生产门动画的最小 rig 表达；⑤ 图集与显存预算是否满足移动端。答案回填到本规范与主方案路线图。</p>
+      </div>
+    </section>
+
+    <!-- 6 出口 -->
+    <section id="exit">
+      <div class="sec-head"><span class="sec-no">06</span><h2 class="title">P0 出口检查</h2></div>
+      <p class="sec-sub">满足以下条目（评审确认）后，P0 视为完成，进入 P1。</p>
+      <ul class="checklist">
+        <li class="done"><b>Art Bible v1.0-draft</b>：风格、相机、光照、画布、锚点、色板、队伍色、图层、动画、可读性、LOD 规范（§2）。</li>
+        <li class="done"><b>资产需求矩阵</b>：121 条全部映射（0 条缺失、0 条无 body），含来源 / 现有图层 / 目标资产 / 目标状态 / 复杂度 / 批次 / 粗估人日（§3 与 <code>docs/p0/asset-matrix.*</code>）。</li>
+        <li class="done"><b>命名与清单规范</b>：目录结构、role 词表、mask / LOD 命名、<code>unit.json</code> schema 与 <code>c_tank</code> 示例（§4）。</li>
+        <li class="done"><b>P1 试点清单与验收门槛</b>：5 个试点 + 6 条门槛（§5）。</li>
+        <li class="done"><b>数据口径</b>：统计与扫描规则、已知限制（附录）。</li>
+        <li class="done"><b>评审冻结</b>：团队评审通过，规范于 2026-12-27 冻结为 <code>v1.0</code>，P1 垂直切片启动。</li>
+      </ul>
+      <div class="callout">
+        <div class="ct">下一步（P1 垂直切片）</div>
+        <p>按 §5 的 5 个试点执行：先做 <code>c_tank</code> 的 <code>unit.json</code> + 分层资产 + 导出脚本雏形；并行用 <code>hoverTank</code> 验证硬编码接管、用 <code>landFactory</code> 验证建筑状态；最后统一做 4 端性能 / 一致性测量与验收。</p>
+      </div>
+    </section>
+
+    <!-- 附录 -->
+    <section id="appendix">
+      <div class="sec-head"><span class="sec-no">A</span><h2 class="title">附录：数据口径与文件</h2></div>
+      <p class="sec-sub">矩阵数据由 <code>_p0/build_matrix.py</code> 对当前 <code>dev</code> 分支工作区扫描生成（2026-12-27），可重复执行。</p>
+
+      <h3><span class="tag">口径</span>统计与映射规则</h3>
+      <ul>
+        <li><strong>来源识别</strong>：先用图册 <code>id</code> 精确匹配 INI <code>[core] name</code>，再用 <code>key</code>，再匹配 <code>overrideAndReplace</code>；仍未匹配的归为硬编码 Java 单位（按类名与 <code>R.drawable.*</code> 引用确定 drawable 清单）；<code>megaBuilder</code> 来自内置模组 <code>assets/builtin_mods/mega_builders</code>。</li>
+        <li><strong>INI 继承</strong>：沿 <code>[core] copyFrom</code> 合并父 INI 的 graphics 配置（如 <code>bugMeleeLarge</code> 继承 <code>bug_melee.ini</code>、<code>nautilusSubmarine</code> 取陆行形态 <code>nautilusLand.ini</code>、<code>modularSpider</code> 含 22 个同组变形 / 插槽 INI）。</li>
+        <li><strong>硬编码单位图层</strong>：按 drawable 命名推断（<code>*_turret</code>→炮塔、<code>*_dead</code>→残骸、<code>*_shadow</code>→显式阴影、<code>*_back</code>→背层、<code>*_shield</code>→护盾）；帧数无法从 INI 得到的记为“—”。此类共 {{SRC_CLASSIC}} 条。</li>
+        <li><strong>现有层统计</strong>：带炮塔 {{TURRET_N}} 条、残骸 {{WREAK_N}} 条、背层 {{BACK_N}} 条、带 arm 旋转部件 {{ARMS_N}} 个单位 / {{ARMS_TOTAL}} 个部件、护盾 {{SHIELD_N}} 条、显式阴影 {{SHADOW_IMG}} 条、自动阴影 {{SHADOW_AUTO}} 条、多帧 {{MULTIFRAME_N}} 条（moving {{ANIM_MOVING}} / idle {{ANIM_IDLE}} / attack {{ANIM_ATTACK}} 条配置了对应动画参数）。</li>
+        <li><strong>批次归属</strong>：P1 = 5 个试点；其余按主方案顺序：P2 陆军剩余 16；P3 空军 + 海军 26；P4 机甲 + 建筑剩余 52；P5 虫族 + 示例 22。</li>
+        <li><strong>复杂度与人日</strong>：S 0.25–0.5 / M 0.75–1.25 / L 1.5–2.5 / XL 3–5 人日，仅覆盖内容制作（美术 + 绑定 + 单单位 QA），按 rig 类型默认值加逐条覆盖；不含引擎、流水线、特效 / UI 与测试。合计 {{EFFORT}} 人日，仅用于排期量级参考，P1 实测后校准。</li>
+        <li><strong>已知限制</strong>：硬编码单位的现有图层由其 drawable 清单推断，可能与运行时真实叠加略有出入；<code>amphibiousJet</code> 另有未启用的 INI（<code>c_amphibiousJet</code>，注释标注 not yet used），矩阵以硬编码类为准；部分 INI 的 <code>source_images</code> 保留原始引用写法（如 <code>SHADOW:foot.png</code>、<code>SHARED:*</code>）。</li>
+      </ul>
+
+      <h3><span class="tag">FILES</span>交付文件</h3>
+      <div class="files">
+        <div class="file"><code>docs/P0-写实美术规范与资产需求矩阵.html</code><span>本文档（离线单文件，内嵌交互矩阵）</span></div>
+        <div class="file"><code>docs/p0/asset-matrix.csv</code><span>121 条资产需求矩阵（UTF-8 BOM，可直接用 Excel 打开，{{CSV_KB}} KB）</span></div>
+        <div class="file"><code>docs/p0/asset-matrix.json</code><span>结构化矩阵（含来源图片、图层细节、变体与备注，供 P1/P2 脚本读取，{{JSON_KB}} KB）</span></div>
+        <div class="file"><code>docs/p0/summary.json</code><span>汇总统计（来源 / 批次 / 复杂度 / 原型分布 / 人日）</span></div>
+        <div class="file"><code>docs/RWX写实科幻美术与动画全量替换方案.html</code><span>主方案（路线图、工作包、风险与下一步）</span></div>
+        <div class="file"><code>docs/完整单位图册_写实科幻版.html</code><span>目标风格基准（121 条写实科幻重绘图册）</span></div>
+      </div>
+
+      <details class="more">
+        <summary>版本记录</summary>
+        <div class="inner">
+          <p><strong>v1.0 · 2026-12-27</strong>　P0 评审通过并冻结：Art Bible 规范、121 条资产需求矩阵、命名与 <code>unit.json</code> 规范、5 个 P1 试点与 6 条验收门槛。P1 启动。</p>
+          <p><strong>v1.0-draft · 2026-12-27</strong>　P0 初稿（已被 v1.0 取代）。</p>
+        </div>
+      </details>
+    </section>
+  </article>
+</div>
+
+<footer>
+  <div class="foot-inner">
+    <span>RWX · P0 写实美术规范与资产需求矩阵 · v1.0（2026-12-27 冻结）</span>
+    <span>离线文档 · 无外部资源 · 可直接打印 / 另存</span>
+  </div>
+</footer>
+
+<button id="top" type="button" aria-label="回到顶部">↑</button>
+
+<script>
+const MATRIX = {{MATRIX_JSON}};
+(function(){
+  var doc = document.documentElement;
+  var bar = document.getElementById('progress');
+  var note = document.getElementById('progressNote');
+  var topBtn = document.getElementById('top');
+  function onScroll(){
+    var max = doc.scrollHeight - doc.clientHeight;
+    var p = max > 0 ? Math.min(100, Math.max(0, Math.round(doc.scrollTop / max * 100))) : 0;
+    bar.style.width = p + '%';
+    if (note) note.textContent = '阅读进度 ' + p + '%';
+    if (p > 10) topBtn.classList.add('show'); else topBtn.classList.remove('show');
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', onScroll);
+  onScroll();
+  topBtn.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+
+  /* scroll spy */
+  var links = Array.prototype.slice.call(document.querySelectorAll('#tocList a'));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  var targets = Object.keys(map).map(function(id){ return document.getElementById(id); }).filter(Boolean);
+  function setActive(id){
+    links.forEach(function(a){ a.classList.toggle('active', a.getAttribute('href') === '#' + id); });
+  }
+  if ('IntersectionObserver' in window && targets.length){
+    var visible = {};
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){ visible[e.target.id] = e.isIntersecting ? e.intersectionRatio : 0; });
+      var best = null, bestRatio = 0;
+      Object.keys(visible).forEach(function(id){ if (visible[id] > bestRatio){ best = id; bestRatio = visible[id]; } });
+      if (best) setActive(best);
+    }, {rootMargin:'-12% 0px -68% 0px', threshold:[0, 0.15, 0.5, 1]});
+    targets.forEach(function(t){ io.observe(t); });
+  }
+  var mt = document.querySelector('.mobile-toc');
+  if (mt){
+    mt.addEventListener('click', function(e){
+      if (e.target && e.target.tagName === 'A') mt.removeAttribute('open');
+    });
+  }
+
+  /* ---------- asset matrix ---------- */
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  var SRC = {
+    ini: ['INI', 'green', 'INI 自定义单位'],
+    classic: ['CLASSIC', 'amber', '硬编码 Java 类'],
+    builtin_mod: ['MOD', 'purple', '内置模组']
+  };
+  var state = { q:'', wave:'ALL', rig:'', source:'', cx:'' };
+  var rowsEl = document.getElementById('mxRows');
+  var emptyEl = document.getElementById('mxEmpty');
+  var countEl = document.getElementById('mxCount');
+  var searchEl = document.getElementById('mxSearch');
+  var wavesEl = document.getElementById('mxWaves');
+  var rigEl = document.getElementById('mxRig');
+  var sourceEl = document.getElementById('mxSource');
+  var cxEl = document.getElementById('mxCx');
+
+  function existingChips(r){
+    var L = r.layers, out = [];
+    out.push('<span class="mini">B</span>');
+    if (L.turret) out.push('<span class="mini t">T</span>');
+    if (L.wreak) out.push('<span class="mini w">W</span>');
+    if (L.back) out.push('<span class="mini">Back</span>');
+    if (L.arms > 0) out.push('<span class="mini">Arm×' + L.arms + '</span>');
+    if (L.shield) out.push('<span class="mini r">Shield</span>');
+    if (L.shadow === 'auto') out.push('<span class="mini">AutoShadow</span>');
+    else if (L.shadow === 'image') out.push('<span class="mini">ImgShadow</span>');
+    if (L.frames && L.frames > 1) out.push('<span class="mini">' + L.frames + 'f</span>');
+    return out.join('');
+  }
+
+  function shortSource(r){
+    if (r.source === 'ini') return r.ini.replace('assets/units/', '');
+    if (r.source === 'classic') return r.java_class;
+    if (r.source === 'builtin_mod') return 'builtin_mods/mega_builders';
+    return '';
+  }
+
+  function detailHtml(r){
+    var L = r.layers;
+    var srcRef = r.ini || (r.java_path ? (r.java_path + (r.java_class ? '  (class ' + r.java_class + ')' : '')) : (r.java_class || '—'));
+    var imgs = (L.source_images && L.source_images.length) ? L.source_images.map(esc).join('、') : (r.drawables && r.drawables.length ? r.drawables.map(function(d){ return esc(d.replace('assets/drawable/','')); }).join('、') : '—');
+    var nowList = [];
+    if (L.body) nowList.push('body');
+    if (L.turret) nowList.push('turret');
+    if (L.wreak) nowList.push('wreak');
+    if (L.back) nowList.push('back');
+    if (L.arms) nowList.push('arm×' + L.arms);
+    if (L.turrets) nowList.push('turret 段×' + L.turrets);
+    if (L.shield) nowList.push('shield');
+    nowList.push('shadow:' + (L.shadow || 'none'));
+    nowList.push('frames:' + (L.frames == null ? '—(硬编码)' : L.frames));
+    if (L.animations && L.animations.length) nowList.push('anim:' + L.animations.join('/'));
+    var vars = (r.variants && r.variants.length) ? r.variants.map(function(v){ return '<code>' + esc(v.replace('assets/units/', '')) + '</code>'; }).join(' ') : '—';
+    return '<tr class="mx-detail" hidden><td colspan="9"><div class="mx-detail-box">' +
+      '<div><h5>来源文件</h5><p>' + esc(srcRef) + '</p><p>类型：' + esc(SRC[r.source] ? SRC[r.source][2] : r.source) + (r.runtimeName ? ' · runtimeName: ' + esc(r.runtimeName) : '') + '</p></div>' +
+      '<div><h5>原版图像 / drawable</h5><p>' + imgs + '</p></div>' +
+      '<div><h5>现有图层详情</h5><p>' + esc(nowList.join(' · ')) + '</p></div>' +
+      '<div><h5>目标状态（写实包）</h5><p>' + esc((r.target_states || []).join(' · ')) + '</p></div>' +
+      '<div><h5>目标资产（写实包）</h5><p>' + esc((r.target_assets || []).join(' · ')) + '</p></div>' +
+      '<div><h5>同组 / 变形 INI（' + ((r.variants || []).length) + '）</h5><p>' + vars + '</p></div>' +
+      ((r.notes) ? '<div class="full"><h5>备注</h5><p>' + esc(r.notes) + '</p></div>' : '') +
+      '</div></td></tr>';
+  }
+
+  function rowHtml(r){
+    var s = SRC[r.source] || ['?', '', r.source];
+    return '<tr class="mx-row-main" data-idx="' + r.idx + '" tabindex="0" aria-expanded="false">' +
+      '<td class="idx">' + String(r.idx + 1).padStart(3, '0') + '</td>' +
+      '<td><span class="wave-tag w-' + r.wave + '">' + r.wave + (r.pilot ? ' ★' : '') + '</span></td>' +
+      '<td class="unit"><b>' + esc(r.name) + '</b><span>' + esc(r.key) + ' · ' + esc(r.group) + '</span></td>' +
+      '<td>' + esc(r.rig_label) + '</td>' +
+      '<td><span class="badge ' + s[1] + '">' + s[0] + '</span><div class="small">' + esc(shortSource(r)) + '</div></td>' +
+      '<td>' + existingChips(r) + '</td>' +
+      '<td>' + esc((r.target_assets || []).join(' · ')) + '</td>' +
+      '<td><span class="cx cx-' + r.complexity + '">' + r.complexity + '</span></td>' +
+      '<td class="nowrap">' + esc(r.effort_days) + '</td>' +
+      '</tr>' + detailHtml(r);
+  }
+
+  function haystack(r){
+    return [r.key, r.name, r.group, r.rig_label, r.id, r.ini || '', r.java_class || '', r.notes || '',
+      (r.variants || []).join(' '), (r.layers.source_images || []).join(' ')].join(' ').toLowerCase();
+  }
+  MATRIX.forEach(function(r){ r._hay = haystack(r); });
+
+  function apply(){
+    var terms = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var shown = MATRIX.filter(function(r){
+      if (state.wave !== 'ALL' && r.wave !== state.wave) return false;
+      if (state.rig && r.rig_label !== state.rig) return false;
+      if (state.source && r.source !== state.source) return false;
+      if (state.cx && r.complexity !== state.cx) return false;
+      for (var i = 0; i < terms.length; i++) if (r._hay.indexOf(terms[i]) === -1) return false;
+      return true;
+    });
+    rowsEl.innerHTML = shown.map(rowHtml).join('');
+    emptyEl.hidden = shown.length > 0;
+    var lo = 0, hi = 0;
+    shown.forEach(function(r){ var p = r.effort_days.split('–'); lo += parseFloat(p[0]); hi += parseFloat(p[1]); });
+    countEl.innerHTML = '显示 <b>' + shown.length + '</b> / ' + MATRIX.length + ' 条 · 粗估人日 <b>' + (Math.round(lo * 100) / 100) + '–' + (Math.round(hi * 100) / 100) + '</b>';
+  }
+
+  /* wave chips */
+  var waveCounts = { ALL: MATRIX.length };
+  ['P1','P2','P3','P4','P5'].forEach(function(w){ waveCounts[w] = MATRIX.filter(function(r){ return r.wave === w; }).length; });
+  var waveNames = { ALL: '全部', P1: 'P1 试点', P2: 'P2 陆军', P3: 'P3 空海', P4: 'P4 机甲建筑', P5: 'P5 虫族示例' };
+  wavesEl.innerHTML = ['ALL','P1','P2','P3','P4','P5'].map(function(w){
+    return '<button type="button" data-wave="' + w + '" aria-pressed="' + (w === 'ALL') + '">' + waveNames[w] + '<small>' + waveCounts[w] + '</small></button>';
+  }).join('');
+  wavesEl.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    state.wave = b.getAttribute('data-wave');
+    Array.prototype.forEach.call(wavesEl.querySelectorAll('button'), function(x){ x.setAttribute('aria-pressed', String(x === b)); });
+    apply();
+  });
+
+  /* rig select */
+  var rigCounts = {};
+  MATRIX.forEach(function(r){ rigCounts[r.rig_label] = (rigCounts[r.rig_label] || 0) + 1; });
+  Object.keys(rigCounts).sort(function(a, b){ return rigCounts[b] - rigCounts[a]; }).forEach(function(k){
+    var o = document.createElement('option'); o.value = k; o.textContent = k + '（' + rigCounts[k] + '）'; rigEl.appendChild(o);
+  });
+
+  searchEl.addEventListener('input', function(){ state.q = searchEl.value; apply(); });
+  rigEl.addEventListener('change', function(){ state.rig = rigEl.value; apply(); });
+  sourceEl.addEventListener('change', function(){ state.source = sourceEl.value; apply(); });
+  cxEl.addEventListener('change', function(){ state.cx = cxEl.value; apply(); });
+
+  rowsEl.addEventListener('click', function(e){
+    var tr = e.target.closest('tr.mx-row-main'); if (!tr) return;
+    var det = tr.nextElementSibling;
+    if (det && det.classList.contains('mx-detail')){
+      var open = det.hidden; det.hidden = !open;
+      tr.classList.toggle('open', open); tr.setAttribute('aria-expanded', String(open));
+    }
+  });
+  rowsEl.addEventListener('keydown', function(e){
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var tr = e.target.closest('tr.mx-row-main'); if (!tr) return;
+    e.preventDefault(); tr.click();
+  });
+
+  apply();
+})();
+</script>
+</body>
+</html>

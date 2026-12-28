@@ -30,6 +30,7 @@ class GameSettingsRepository(
         model.showWaypoints.value = live.showUnitWaypoints
         model.showZoomButton.value = live.showZoomButton
         model.showFps.value = live.showFps
+        model.realisticStylePack.value = live.realisticStylePack
         model.renderClouds.value = live.renderClouds
         model.renderDoubleScale.value = live.renderDoubleScale
         model.softFogFading.value = live.softFogFading
@@ -96,6 +97,7 @@ class GameSettingsRepository(
         model.showWaypoints.value = prefs.getBoolean(KEY_SHOW_UNIT_WAYPOINTS, true)
         model.showZoomButton.value = prefs.getBoolean(KEY_SHOW_ZOOM_BUTTON, true)
         model.showFps.value = prefs.getBoolean(KEY_SHOW_FPS, false)
+        model.realisticStylePack.value = prefs.getBoolean(KEY_REALISTIC_STYLE_PACK, true)
         model.renderClouds.value = prefs.getBoolean(KEY_RENDER_CLOUDS, false)
         model.renderDoubleScale.value = prefs.getBoolean(KEY_RENDER_DOUBLE_SCALE, false)
         model.softFogFading.value = prefs.getBoolean(KEY_SOFT_FOG_FADING, false)
@@ -210,6 +212,7 @@ class GameSettingsRepository(
         settings.showUnitWaypoints = model.showWaypoints.value
         settings.showZoomButton = model.showZoomButton.value
         settings.showFps = model.showFps.value
+        settings.realisticStylePack = model.realisticStylePack.value
         settings.renderClouds = model.renderClouds.value
         settings.renderDoubleScale = model.renderDoubleScale.value
         settings.softFogFading = model.softFogFading.value
@@ -287,6 +290,7 @@ class GameSettingsRepository(
             .putBoolean(KEY_SHOW_UNIT_WAYPOINTS, model.showWaypoints.value)
             .putBoolean(KEY_SHOW_ZOOM_BUTTON, model.showZoomButton.value)
             .putBoolean(KEY_SHOW_FPS, model.showFps.value)
+            .putBoolean(KEY_REALISTIC_STYLE_PACK, model.realisticStylePack.value)
             .putBoolean(KEY_RENDER_CLOUDS, model.renderClouds.value)
             .putBoolean(KEY_RENDER_DOUBLE_SCALE, model.renderDoubleScale.value)
             .putBoolean(KEY_SOFT_FOG_FADING, model.softFogFading.value)
@@ -348,6 +352,7 @@ class GameSettingsRepository(
         private const val KEY_SHOW_UNIT_WAYPOINTS = "showUnitWaypoints"
         private const val KEY_SHOW_ZOOM_BUTTON = "showZoomButton"
         private const val KEY_SHOW_FPS = "showFps"
+        private const val KEY_REALISTIC_STYLE_PACK = "realisticStylePack"
         private const val KEY_RENDER_CLOUDS = "renderClouds"
         private const val KEY_RENDER_DOUBLE_SCALE = "renderDoubleScale"
         private const val KEY_SOFT_FOG_FADING = "softFogFading"

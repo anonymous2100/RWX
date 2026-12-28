@@ -1,0 +1,123 @@
+{
+ "schemaVersion": 1,
+ "unitId": "landFactory",
+ "runtimeName": "landFactory",
+ "catalogIndex": 59,
+ "rig": "building_factory",
+ "source": {
+  "type": "classic",
+  "ref": "LandFactory",
+  "drawables": [
+   "assets/drawable/land_factory_front.png",
+   "assets/drawable/land_factory_back.png",
+   "assets/drawable/land_factory_dead.png"
+  ]
+ },
+ "canvas": {
+  "lod0": 512,
+  "contentBox": [
+   279,
+   448,
+   32
+  ],
+  "safeMargin": 0.06
+ },
+ "orientation": "0deg = up (-Y), clockwise positive",
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [],
+  "exhausts": [
+   [
+    0.78,
+    0.3
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "file": "layers/wreak.png",
+   "z": 5,
+   "rotatesWith": "none",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 114,
+    "y": 36,
+    "w": 283,
+    "h": 440,
+    "maxDim": 440,
+    "margin": 36
+   },
+   "masks": {}
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "file": "layers/body.png",
+   "z": 10,
+   "rotatesWith": "none",
+   "size": [
+    512,
+    512
+   ],
+   "content": {
+    "x": 116,
+    "y": 32,
+    "w": 279,
+    "h": 448,
+    "maxDim": 448,
+    "margin": 32
+   },
+   "masks": {
+    "team": "layers/body.team.png"
+   },
+   "teamMaskCoveragePct": 0.56
+  }
+ ],
+ "shadow": "layers/shadow.png",
+ "icon": "icon.png",
+ "world": {
+  "mode": "height",
+  "oldWorldHeight": 64.0,
+  "oldFootprint": [
+   50,
+   74
+  ],
+  "note": "classic LandFactory front image 50x74 world px (opaque content 48x68); P1.2/P1.3 compact top-down hangar: content height 64 world px, width ~40 px, slimmer than the 48px original to read in scale with the other realistic units",
+  "worldScale": 0.142857
+ },
+ "states": [
+  {
+   "id": "idle",
+   "type": "procedural"
+  },
+  {
+   "id": "build_up",
+   "type": "engine",
+   "note": "建造进度由引擎动画处理（P2 细化）"
+  },
+  {
+   "id": "production",
+   "type": "procedural",
+   "note": "生产门动画：P2 补门层（door）"
+  },
+  {
+   "id": "dead",
+   "type": "switch",
+   "layer": "wreak"
+  }
+ ],
+ "notes": "P1 试点：硬编码建筑（LandFactory / drawable），验证建筑接管分支、残骸、队伍色与阴影；生产门动画层留待 P2。",
+ "building": true
+}

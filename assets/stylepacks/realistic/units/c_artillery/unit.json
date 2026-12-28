@@ -1,0 +1,65 @@
+{
+ "schemaVersion": 2,
+ "unitId": "c_artillery",
+ "runtimeName": "c_artillery",
+ "rig": "tracked",
+ "entryType": "ini",
+ "defaultLod": 1,
+ "worldSize": 53.7144,
+ "turretWorldSize": 53.7144,
+ "lods": [
+  512,
+  256,
+  128,
+  64,
+  32,
+  16
+ ],
+ "canvas": 512,
+ "anchor": {
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "turretPivot": [
+   0.5,
+   0.5
+  ],
+  "muzzles": [
+   [
+    0.5,
+    0.065
+   ]
+  ],
+  "exhausts": [
+   [
+    0.36,
+    0.9
+   ],
+   [
+    0.64,
+    0.9
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "id": "wreak",
+   "role": "wreak",
+   "z": 5,
+   "rotatesWith": "none",
+   "fileBase": "wreak"
+  },
+  {
+   "id": "body",
+   "role": "body",
+   "z": 10,
+   "rotatesWith": "body",
+   "fileBase": "body",
+   "teamMaskBase": "body.team"
+  }
+ ],
+ "shadowBase": "shadow",
+ "icon": "icon.png",
+ "building": false
+}

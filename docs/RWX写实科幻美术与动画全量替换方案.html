@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RWX 写实科幻美术与动画全量替换方案</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --ink:#192c27;--ink-2:#2c403a;--green:#126447;--green-2:#1c7a58;--green-soft:#e7f1ec;
+  --muted:#576962;--muted-2:#73857c;--border:#d9dfd9;--border-2:#c6d0c8;--bg:#f4f6f2;--paper:#fff;
+  --soft:#eef2ed;--amber:#87531a;--amber-bg:#fffbef;--amber-bd:#e9d6ac;--red:#a03c2d;
+  --mono:Consolas,"SFMono-Regular",ui-monospace,"Liberation Mono",monospace;
+  --sans:"Microsoft YaHei UI","PingFang SC","Noto Sans SC","Source Han Sans SC",sans-serif;
+}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+code{font:0.89em/1.5 var(--mono);background:var(--soft);border:1px solid #dde4dc;border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+strong{font-weight:700;color:var(--ink)}
+::selection{background:#bfe3d1}
+
+/* progress bar */
+#progress{position:fixed;left:0;top:0;height:3px;width:0;background:linear-gradient(90deg,var(--green),#3ea57e);z-index:100;transition:width .08s linear}
+
+/* hero */
+.hero{background:var(--paper);border-bottom:1px solid var(--border);position:relative;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#e9eee8 1px,transparent 1px),linear-gradient(90deg,#e9eee8 1px,transparent 1px);background-size:28px 28px;opacity:.55;pointer-events:none;-webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 90%);mask-image:linear-gradient(180deg,#000 0%,transparent 90%)}
+.hero-inner{position:relative;max-width:1280px;margin:0 auto;padding:44px clamp(18px,4vw,56px) 34px}
+.label{font:600 12px/1.4 var(--mono);color:var(--green);letter-spacing:1.8px;display:flex;align-items:center;gap:9px;text-transform:uppercase}
+.mark{height:8px;width:24px;background:repeating-linear-gradient(90deg,#217b57 0 5px,transparent 5px 8px);transform:skew(-22deg);display:inline-block}
+h1{font-size:clamp(28px,3.4vw,44px);line-height:1.22;letter-spacing:.01em;margin:14px 0 0;font-weight:800}
+h1 span{display:block;font-weight:400;color:var(--green);margin-top:4px}
+.lead{max-width:820px;color:var(--ink-2);font-size:clamp(14.5px,1.2vw,16.5px);margin:16px 0 0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.chip{font:12.5px/1.4 var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:5px 12px;white-space:nowrap}
+.chip b{color:var(--green);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:26px}
+.stat{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px 11px;min-width:0}
+.stat .num{font:700 24px/1.15 var(--mono);color:var(--ink);letter-spacing:-.5px}
+.stat .num small{font-size:12px;font-weight:600;color:var(--muted);margin-left:2px;letter-spacing:0}
+.stat .cap{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4}
+
+/* layout */
+.layout{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:236px minmax(0,1fr);gap:clamp(22px,3vw,48px);padding:30px clamp(18px,4vw,56px) 70px}
+.toc{position:sticky;top:22px;align-self:start;max-height:calc(100vh - 44px);overflow:auto;padding-right:6px}
+.toc h2{font:600 11.5px/1.4 var(--mono);letter-spacing:1.6px;color:var(--muted);margin:0 0 10px;text-transform:uppercase}
+.toc ol{list-style:none;margin:0;padding:0;border-left:1px solid var(--border)}
+.toc li a{display:block;padding:6px 0 6px 14px;margin-left:-1px;border-left:2px solid transparent;color:var(--muted);font-size:13.5px;line-height:1.45}
+.toc li a:hover{color:var(--green);text-decoration:none}
+.toc li a.active{color:var(--green);border-left-color:var(--green);font-weight:700;background:linear-gradient(90deg,#12644710,transparent)}
+.toc .sub{padding-left:28px;font-size:12.5px}
+.toc .progress-note{margin-top:16px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--paper);font-size:12px;color:var(--muted);line-height:1.6}
+.mobile-toc{display:none;margin-bottom:18px;background:var(--paper);border:1px solid var(--border);border-radius:10px;padding:12px 16px}
+.mobile-toc summary{cursor:pointer;font-weight:700;color:var(--green)}
+.mobile-toc ol{margin:10px 0 0;padding-left:20px;font-size:13.5px;line-height:1.9}
+
+article{min-width:0}
+section{margin:0 0 46px;scroll-margin-top:20px}
+.sec-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 6px}
+.sec-no{font:700 12px/1 var(--mono);color:var(--green);letter-spacing:1.4px;background:var(--green-soft);border:1px solid #cfe3d8;border-radius:5px;padding:5px 8px}
+h2.title{font-size:clamp(20px,2vw,25px);line-height:1.35;margin:0;letter-spacing:.01em}
+.sec-sub{color:var(--muted);font-size:13.5px;margin:2px 0 18px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+h3{font-size:17px;line-height:1.45;margin:26px 0 10px;display:flex;align-items:center;gap:9px}
+h3 .tag{font:700 11px/1 var(--mono);color:var(--green);border:1px solid #bcd6c8;border-radius:4px;padding:4px 6px;background:var(--paper)}
+h4{font-size:14.5px;margin:16px 0 6px;color:var(--ink)}
+p{margin:9px 0}
+ul,ol{margin:8px 0;padding-left:1.35em}
+li{margin:4px 0}
+li::marker{color:var(--green)}
+.small{font-size:12.5px;color:var(--muted)}
+
+/* callouts */
+.callout{background:var(--paper);border:1px solid var(--border);border-left:4px solid var(--green);border-radius:10px;padding:16px 20px 15px;margin:14px 0 6px}
+.callout .ct{font:700 12px/1.4 var(--mono);letter-spacing:1.2px;color:var(--green);margin-bottom:6px}
+.callout p{margin:6px 0}
+.callout.warn{border-left-color:#c58a2a;background:var(--amber-bg);border-color:var(--amber-bd)}
+.callout.warn .ct{color:var(--amber)}
+.keypoints{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.keypoints li{position:relative;padding-left:24px;margin:0}
+.keypoints li:before{content:"";position:absolute;left:2px;top:.66em;width:8px;height:8px;border-radius:2px;background:var(--green);transform:rotate(45deg)}
+
+/* tables */
+.table-wrap{overflow-x:auto;background:var(--paper);border:1px solid var(--border);border-radius:10px;margin:14px 0}
+table{border-collapse:collapse;width:100%;min-width:680px;font-size:13.5px;line-height:1.65}
+th,td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid #e6ebe6}
+th{font:600 12px/1.4 var(--mono);letter-spacing:.6px;color:var(--muted);background:#f0f4ef;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tbody tr:nth-child(even) td{background:#fafbf9}
+td:first-child{font-weight:700;color:var(--ink);white-space:nowrap}
+td code{font-size:12.5px}
+.badge{display:inline-block;font:600 11.5px/1.35 var(--mono);padding:2px 7px;border-radius:4px;background:var(--soft);color:var(--muted);border:1px solid var(--border);white-space:nowrap}
+.badge.green{background:var(--green-soft);color:var(--green);border-color:#c9e0d4}
+.badge.amber{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-bd)}
+.badge.red{background:#fbf0ee;color:var(--red);border-color:#ecd2cd}
+
+/* decision cards */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.decision{background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:16px 18px 14px;position:relative}
+.decision .no{font:700 12px/1 var(--mono);color:var(--green);letter-spacing:1px}
+.decision h4{margin:7px 0 6px;font-size:15.5px;display:flex;gap:8px;align-items:baseline}
+.decision p{margin:6px 0;font-size:13.5px;color:var(--ink-2)}
+.decision .pick{display:inline-block;margin-top:8px;font:600 12px/1.4 var(--mono);color:var(--green);background:var(--green-soft);border-radius:4px;padding:3px 8px}
+
+/* distribution bars */
+.dist{background:var(--paper);border:1px solid var(--border);border-radius:10px;padding:16px 18px 12px;margin:14px 0}
+.dist h4{margin:0 0 10px;font-size:13px;color:var(--muted);font-weight:600}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:74px minmax(0,1fr) 54px;align-items:center;gap:10px;font-size:12.5px}
+.bar .bname{color:var(--ink-2);font-weight:600}
+.bar .track{display:block;height:14px;border-radius:4px;background:var(--soft);overflow:hidden}
+.bar .fill{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--green),#43a67f)}
+.bar .bval{font:12px/1 var(--mono);color:var(--muted);text-align:right}
+.bar.total .fill{background:linear-gradient(90deg,#3a5f52,#6c8f80)}
+
+/* wbs */
+.wbs{display:grid;gap:12px;margin:14px 0}
+.wbs-item{background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:16px 18px 13px}
+.wbs-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.wbs-letter{font:800 13px/1 var(--mono);color:#fff;background:var(--green);border-radius:6px;padding:6px 8px;letter-spacing:.5px}
+.wbs-head h4{margin:0;font-size:16px}
+.wbs-head .hint{font-size:12.5px;color:var(--muted)}
+.wbs-item ul{margin:6px 0 2px;font-size:13.5px;color:var(--ink-2)}
+.wbs-item li{margin:5px 0}
+
+/* roadmap */
+.effort{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 18px}
+.effort .cell{flex:1 1 220px;background:var(--paper);border:1px solid var(--border);border-radius:10px;padding:12px 15px}
+.effort .cell b{display:block;font:700 20px/1.2 var(--mono);color:var(--green)}
+.effort .cell span{font-size:12.5px;color:var(--muted)}
+.timeline{position:relative;margin:10px 0 0;padding-left:34px}
+.timeline:before{content:"";position:absolute;left:11px;top:8px;bottom:12px;width:2px;background:linear-gradient(180deg,#8fc5ab,#d9dfd9)}
+.phase{position:relative;background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:15px 18px 14px;margin:0 0 12px}
+.phase:before{content:"";position:absolute;left:-29px;top:20px;width:12px;height:12px;border-radius:50%;background:var(--paper);border:3px solid var(--green);box-shadow:0 0 0 3px var(--bg)}
+.phase .p-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.phase .p-tag{font:700 12px/1 var(--mono);color:var(--green);letter-spacing:.8px}
+.phase h4{margin:0;font-size:16px}
+.phase .dur{margin-left:auto;font:600 12px/1.4 var(--mono);color:var(--ink-2);background:var(--soft);border:1px solid var(--border);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.phase p{margin:6px 0 8px;font-size:13.5px;color:var(--ink-2)}
+.phase ul{margin:2px 0 2px;font-size:13.5px;color:var(--ink-2)}
+.phase li{margin:4px 0}
+.phase .accept{font-size:12.5px;color:var(--muted);border-top:1px dashed var(--border);padding-top:8px;margin-top:8px}
+.phase .accept b{color:var(--green);font-weight:600}
+
+/* checklist */
+.checklist{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.checklist li{position:relative;padding:10px 14px 10px 40px;background:var(--paper);border:1px solid var(--border);border-radius:9px;font-size:13.5px;margin:0}
+.checklist li:before{content:"";position:absolute;left:14px;top:14px;width:14px;height:14px;border:2px solid var(--green);border-radius:4px;background:#fff}
+.checklist li b{color:var(--ink)}
+
+/* appendix */
+.files{display:grid;gap:8px;margin:12px 0}
+.file{display:grid;grid-template-columns:190px minmax(0,1fr);gap:12px;background:var(--paper);border:1px solid var(--border);border-radius:9px;padding:10px 14px;font-size:13px}
+.file code{background:transparent;border:none;padding:0;color:var(--green);font-weight:600}
+.file span{color:var(--ink-2)}
+details.more{background:var(--paper);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin:12px 0}
+details.more summary{cursor:pointer;font-weight:700;color:var(--green);font-size:13.5px}
+details.more .inner{padding-top:8px;font-size:13px;color:var(--ink-2)}
+
+footer{border-top:1px solid var(--border);background:var(--paper)}
+.foot-inner{max-width:1280px;margin:0 auto;padding:20px clamp(18px,4vw,56px) 30px;color:var(--muted);font-size:12.5px;display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between}
+#top{position:fixed;right:22px;bottom:22px;width:42px;height:42px;border-radius:50%;border:1px solid var(--border-2);background:var(--paper);color:var(--green);font:700 16px/1 var(--mono);cursor:pointer;box-shadow:0 6px 18px #19342a1c;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60}
+#top.show{opacity:1;pointer-events:auto}
+#top:hover{transform:translateY(-2px)}
+
+@media(max-width:1020px){
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .layout{grid-template-columns:minmax(0,1fr);padding-top:22px}
+  .toc{display:none}
+  .mobile-toc{display:block}
+}
+@media(max-width:720px){
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .file{grid-template-columns:minmax(0,1fr);gap:3px}
+  .phase .dur{margin-left:0}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bar{grid-template-columns:64px minmax(0,1fr) 46px;gap:7px}
+  .hero-inner{padding-top:30px}
+}
+@media print{
+  body{background:#fff;font-size:11.5px}
+  #progress,.toc,.mobile-toc,#top{display:none!important}
+  .layout{display:block;padding:0;max-width:none}
+  .hero-inner{padding:0 0 18px}
+  .hero:before{display:none}
+  section{margin-bottom:26px;break-inside:auto}
+  .phase,.wbs-item,.decision,.callout,.table-wrap,.dist{break-inside:avoid;box-shadow:none}
+  a{color:inherit;text-decoration:none}
+  code{background:#f2f4f1}
+}
+</style>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="label"><i class="mark"></i>RUSTED WARFARE eXtension · ART MIGRATION PLAN</div>
+    <h1>写实科幻美术与动画<span>全量替换实施方案</span></h1>
+    <p class="lead">把 RWX 的全部单位精灵、建筑与特效统一到《完整单位图册·写实科幻版》风格：现状差距、前提决策、工作包与分阶段路线。结论是——这不是“换 121 张图”，而是重建一套<strong>高清分层精灵 + 分层/程序化动画运行时 + 资产生产流水线</strong>。</p>
+    <div class="meta">
+      <span class="chip">文档 <b>v1.0</b></span>
+      <span class="chip">2026-12-27</span>
+      <span class="chip">目标风格 <b>写实科幻</b></span>
+      <span class="chip">单人全职约 <b>6–9 个月</b></span>
+      <span class="chip">2–3 人并行约 <b>4–6 个月</b></span>
+    </div>
+    <div class="stats" aria-label="关键数字">
+      <div class="stat"><div class="num">121<small>条</small></div><div class="cap">图册单位与条目</div></div>
+      <div class="stat"><div class="num">131<small>份</small></div><div class="cap">含 [core] 的单位 INI</div></div>
+      <div class="stat"><div class="num">277<small>张</small></div><div class="cap">assets/units 下的 PNG</div></div>
+      <div class="stat"><div class="num">253<small>张</small></div><div class="cap">drawable 特效/图标/旧资源</div></div>
+      <div class="stat"><div class="num">42<small>项</small></div><div class="cap">Compose UI 资源</div></div>
+      <div class="stat"><div class="num">7<small>阶段</small></div><div class="cap">P0 → P6 分阶段落地</div></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="toc" aria-label="目录">
+    <h2>目录</h2>
+    <ol id="tocList">
+      <li><a href="#summary">核心结论</a></li>
+      <li><a href="#gap">1　现状盘点与差距</a></li>
+      <li><a href="#decisions">2　先要拍板的 4 个决策</a></li>
+      <li><a href="#wbs">3　工作包拆解（WBS）</a></li>
+      <li class="sub"><a href="#wbs-a">A　资产标准与需求矩阵</a></li>
+      <li class="sub"><a href="#wbs-b">B　资产生产流水线</a></li>
+      <li class="sub"><a href="#wbs-c">C　引擎与渲染改造</a></li>
+      <li class="sub"><a href="#wbs-d">D　内容迁移顺序</a></li>
+      <li class="sub"><a href="#wbs-e">E　测试、验收与发布</a></li>
+      <li><a href="#roadmap">4　分阶段路线图</a></li>
+      <li><a href="#risks">5　主要风险与对策</a></li>
+      <li><a href="#next">6　建议的下一步</a></li>
+      <li><a href="#appendix">附录　文件索引与数据口径</a></li>
+    </ol>
+    <div class="progress-note" id="progressNote">阅读进度 <b>0%</b></div>
+  </aside>
+
+  <article>
+    <details class="mobile-toc">
+      <summary>目录</summary>
+      <ol>
+        <li><a href="#summary">核心结论</a></li>
+        <li><a href="#gap">现状盘点与差距</a></li>
+        <li><a href="#decisions">4 个前提决策</a></li>
+        <li><a href="#wbs">工作包拆解（WBS）</a></li>
+        <li><a href="#roadmap">分阶段路线图</a></li>
+        <li><a href="#risks">风险与对策</a></li>
+        <li><a href="#next">建议的下一步</a></li>
+        <li><a href="#appendix">附录：文件索引与口径</a></li>
+      </ol>
+    </details>
+
+    <!-- 核心结论 -->
+    <section id="summary">
+      <div class="sec-head"><span class="sec-no">00</span><h2 class="title">核心结论</h2></div>
+      <p class="sec-sub">先读这一页，再决定投入节奏。</p>
+      <div class="callout">
+        <div class="ct">TL;DR</div>
+        <p>图册的 121 张 768px 静态立绘只能作为<strong>风格样张</strong>，不能直接当运行时资源：没有图层、锚点、队伍色、残骸和帧序列，而且每张图的相机角度、比例与光照并不统一。</p>
+      </div>
+      <ul class="keypoints">
+        <li><strong>好消息</strong>：RWX 的单位外观已基本由 INI 数据驱动（<code>assets/units/**</code>，131 份含 <code>[core]</code> 的 INI），玩法逻辑不用重写；主要投入在美术生产流水线与渲染/动画改造。</li>
+        <li><strong>工作量大头</strong>不在“换图”，而在“动画与分层资产生产”——121 个单位 × 多层 × 多状态 × 多分辨率，外加 253 张特效/图标 <code>drawable</code> 与 42 项 UI 资源。</li>
+        <li><strong>推荐路线</strong>：2D 高清分层精灵 + 程序化动画（机械单位用 Blender 固定机位预渲染分层通道，AI 辅助概念/纹理/虫族），做成可切换的“写实美术包”，按 7 个阶段 P0–P6 放量。</li>
+        <li><strong>先做 2–3 周垂直切片</strong>（4–5 个单位 + 炮塔 + 工厂），用实测数据决定批产节奏，而不是一次铺开 121 个单位。</li>
+      </ul>
+    </section>
+
+    <!-- 1 现状 -->
+    <section id="gap">
+      <div class="sec-head"><span class="sec-no">01</span><h2 class="title">现状盘点与差距</h2></div>
+      <p class="sec-sub">以下数字来自当前仓库 <code>assets/</code> 与 <code>ui/</code> 目录的实测扫描。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>维度</th><th>图册（目标风格）</th><th>游戏现在（实测）</th></tr></thead>
+          <tbody>
+            <tr><td>覆盖范围</td><td>121 条 × 2 张（768px <code>png4</code> + 192px <code>png1</code>）</td><td>131 份含 <code>[core]</code> 的 INI、277 张单位 PNG（约 0.8 MB）、253 张 drawable（约 3.8 MB）、42 个 Compose UI 资源</td></tr>
+            <tr><td>层级结构</td><td>单层整图，无拆件</td><td><code>body</code> + <code>turret</code> + <code>wreak</code> + <code>back</code> + <code>arm</code>（9 个单位共 21 个旋转部件）+ <code>image_shadow</code></td></tr>
+            <tr><td>动画机制</td><td>无，只有静态立绘</td><td><code>total_frames</code> 1–6 的低帧序列（23 个多帧 INI）、moving / idle / attack 参数动画、炮塔旋转、后坐力、缩放脉冲、旋翼 <code>spinRate</code>、粒子特效</td></tr>
+            <tr><td>队伍识别</td><td>固定枪灰 + 橄榄绿 + 翠绿发光</td><td><code>hueAddTeamColor</code> / <code>hueShiftTeamColor</code> / <code>pureGreenTeamColor</code> 着色器 + <code>teamColorsOnTurret</code></td></tr>
+            <tr><td>规格统一性</td><td>每张独立生成、独立裁切；相机角度/比例/光照不统一</td><td>统一 0° 朝上坐标、<code>radius</code> / <code>imageScale</code> 对齐碰撞体；原图像素尺寸仅 16–100px</td></tr>
+            <tr><td>特效与 UI</td><td>不包含</td><td>弹道、光束、爆炸、烟尘、护盾、血迹、残骸、小地图 / 建造栏图标等大量像素风资产</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="dist" aria-label="图册单位分类分布">
+        <h4>图册 121 条单位的分类分布</h4>
+        <div class="bars">
+          <div class="bar"><span class="bname">陆军</span><span class="track"><span class="fill" style="width:46.3%"></span></span><span class="bval">19</span></div>
+          <div class="bar"><span class="bname">空军</span><span class="track"><span class="fill" style="width:31.7%"></span></span><span class="bval">13</span></div>
+          <div class="bar"><span class="bname">海军</span><span class="track"><span class="fill" style="width:31.7%"></span></span><span class="bval">13</span></div>
+          <div class="bar"><span class="bname">机甲</span><span class="track"><span class="fill" style="width:31.7%"></span></span><span class="bval">13</span></div>
+          <div class="bar"><span class="bname">建筑</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="bval">41</span></div>
+          <div class="bar"><span class="bname">虫族</span><span class="track"><span class="fill" style="width:48.8%"></span></span><span class="bval">20</span></div>
+          <div class="bar"><span class="bname">示例单位</span><span class="track"><span class="fill" style="width:4.9%"></span></span><span class="bval">2</span></div>
+          <div class="bar total"><span class="bname">合计</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="bval">121</span></div>
+        </div>
+      </div>
+
+      <h3><span class="tag">GAP</span>四条关键差距</h3>
+      <ol>
+        <li><strong>规格不统一，不能直接入库。</strong>图册每张图独立生成、独立裁切，有的是 3/4 立面、有的是严格俯视，光照方向、对比度和比例并不一致；缩到游戏内实际显示尺寸（原版精灵 16–100px，例如坦克 <code>tank.png</code> 仅 48×30）会丢细节甚至糊成一团。必须先定统一相机 / 光照 / 尺度规范，再做 40–120px 读图测试。</li>
+        <li><strong>缺少分层与状态。</strong>图册是单层整图；游戏需要 <code>body</code>、<code>turret</code>、<code>wreak</code>、<code>shadow</code>、<code>back</code>、<code>arm</code> 等图层，以及炮塔旋转中心、炮口位置、残骸、部署 / 变形（如落地形态、模块化蜘蛛插槽）等状态数据。</li>
+        <li><strong>动画机制不匹配。</strong>现有系统是“1–6 帧 body 序列 + 引擎整体旋转炮塔 + 参数化缩放 / 后坐 + 粒子特效”，没有骨骼或分件绑定。写实高清图照搬低帧序列会显得僵硬，需要更细的程序化动画（炮管后坐、履带滚动、旋翼、机甲步态等）或真正高质量的序列帧。</li>
+        <li><strong>生态资产未覆盖。</strong>253 张 <code>drawable</code> 覆盖弹道、爆炸、烟雾、护盾、血迹、旧硬编码单位与图标；UI 层还有 42 个 Compose 资源。只换单位图会出现“写实坦克 + 像素爆炸 / 像素按钮”的割裂感。</li>
+      </ol>
+    </section>
+
+    <!-- 2 决策 -->
+    <section id="decisions">
+      <div class="sec-head"><span class="sec-no">02</span><h2 class="title">先要拍板的 4 个决策</h2></div>
+      <p class="sec-sub">这四件事不定，后面每个单位的返工成本都会翻倍。</p>
+      <div class="grid2">
+        <div class="decision">
+          <div class="no">DECISION 01</div>
+          <h4>保持 2D 预渲染路线，不改 3D 引擎</h4>
+          <p>推荐高清 2D 精灵 / 分层精灵：可用 Blender 建模后固定俯视相机预渲染各层，或用 AI 概念图 + 拆件。重写成真 3D 渲染成本高一个数量级，且会牵动碰撞、寻路、模组与联机。</p>
+          <span class="pick">推荐：分层 2D 预渲染（Blender 为主，AI 为辅）</span>
+        </div>
+        <div class="decision">
+          <div class="no">DECISION 02</div>
+          <h4>动画采用“双轨制”</h4>
+          <p><strong>兼容轨</strong>：继续用现有 <code>total_frames</code> 序列 + 引擎旋转，适合小单位快速铺量。<br><strong>增强轨</strong>：新增可选分件 rig 描述（如 <code>*.rig.json</code> 或 INI 扩展字段），支持 body / turret / barrel / legs / arms / rotor 图层、锚点、后坐、浮动、步态、旋翼、损毁替换。</p>
+          <p class="small">不建议让 AI 连续生成动画帧：一致性会崩。AI 用于概念、纹理与虫族素材。</p>
+          <span class="pick">推荐：兼容轨铺量 + 增强轨做机械主力</span>
+        </div>
+        <div class="decision">
+          <div class="no">DECISION 03</div>
+          <h4>做成可切换的“写实美术包”</h4>
+          <p>保留经典像素资源，设置中可切换“经典 / 写实”，支持按单位粒度回退；默认先保持经典，成熟后再切默认。视觉纯客户端，避免破坏模组与多人联机，也方便随时回滚。</p>
+          <span class="pick">推荐：独立美术包 + 开关 + 逐单位回退</span>
+        </div>
+        <div class="decision">
+          <div class="no">DECISION 04</div>
+          <h4>冻结一份美术规范（Art Bible）</h4>
+          <p>确定相机角度、光源方向、饱和度 / 对比度、1 个游戏像素对应多少贴图像素、朝向约定、锚点 / 炮口点、队伍色位置（写实装甲适合用发光条 / 涂装 mask，而不是整图色相偏移）、透明边缘与阴影规范、40–120px 下的轮廓辨识度。</p>
+          <span class="pick">产出：规范文档 + 单位需求矩阵</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 WBS -->
+    <section id="wbs">
+      <div class="sec-head"><span class="sec-no">03</span><h2 class="title">工作包拆解（WBS）</h2></div>
+      <p class="sec-sub">五个工作包，A/B 决定产能，C 决定画面能不能立住，D 是内容主体，E 保证不翻车。</p>
+
+      <div class="wbs">
+        <div class="wbs-item" id="wbs-a">
+          <div class="wbs-head"><span class="wbs-letter">A</span><h4>资产标准与需求矩阵</h4><span class="hint">1–2 周 · 前置</span></div>
+          <ul>
+            <li>121 条图册单位逐条列出需要的资产：<code>body</code>、<code>turret</code>、<code>barrel</code>、<code>wreak</code>、<code>shadow</code>、<code>arm/leg/rotor</code>、护盾、建造 / 生产状态、图标；标注动画状态、帧数与优先级。</li>
+            <li>统一命名、目录与元数据：锚点、炮塔旋转中心、炮口点、缩放、队伍色 mask 区域、发光（emissive）区域。</li>
+            <li>明确“游戏内尺寸”规格：以显示尺寸而非 768px 立绘为准，并定义 LOD 档位（如 512 / 256 / 128）。</li>
+          </ul>
+        </div>
+
+        <div class="wbs-item" id="wbs-b">
+          <div class="wbs-head"><span class="wbs-letter">B</span><h4>资产生产流水线（最大的工作量）</h4><span class="hint">贯穿全项目</span></div>
+          <ul>
+            <li><strong>源目录 → 构建脚本 → 运行时资产</strong>：分层 PNG/PSD 或 Blender 工程放在源目录，脚本批量导出到 <code>assets/units/**</code>（或独立美术包目录），生成图集、mipmap、多档 LOD、缩略图与校验报告，并接入现有 <code>generateAssetList</code> 流程。</li>
+            <li><strong>推荐主路线（Blender 预渲染）</strong>：按统一相机 / 灯光为每类单位建模块化模型 → 分通道渲染 <code>body / turret / barrel / wreak / shadow / team-mask / emissive</code> → 导出分层 PNG。天然解决风格不统一、多帧不一致、残骸 / 炮塔对不齐的问题。</li>
+            <li><strong>AI 辅助路线</strong>：沿用现有 <code>qwen-image-2.0</code> + 品红抠图流程做概念迭代、贴图细节、虫族等有机体；再用拆件 / 修补生成炮塔、残骸、mask。图册里的 121 个设计可直接作为造型与配色基准。</li>
+            <li>建立批量 QA：联系表（contact sheet）、透明边缘 / 品红残留检测、锚点漂移检测、缺帧检测。</li>
+          </ul>
+        </div>
+
+        <div class="wbs-item" id="wbs-c">
+          <div class="wbs-head"><span class="wbs-letter">C</span><h4>引擎与渲染改造</h4><span class="hint">与 D 并行推进</span></div>
+          <ul>
+            <li><strong>高清贴图</strong>：线性过滤 + mipmap（Slick GL / Skia / Android GLES / Canvas 行为一致）、预乘 alpha、图集合批、按需加载与 LOD。注意显存：121 单位 × 多层 512² 纹理会超出移动端预算，必须分级与压缩。</li>
+            <li><strong>分层 / 程序化动画运行时</strong>：多图层排序；旋转、缩放、后坐、回弹、浮动、履带滚动、旋翼、步态、受击抖动、损毁替换；图层锚点与炮口位置数据化。</li>
+            <li><strong>队伍色</strong>：现有基于色相偏移的 GLSL 着色器在写实低饱和材质上会脏；改为 mask 着色（只给发光条 / 涂装 / 标志染色），并为 Skia 与 Canvas 的 CPU 路径准备等价实现。</li>
+            <li><strong>建筑状态机</strong>：建造中、生产 / 开门、炮塔旋转、受损冒烟、摧毁残骸。</li>
+            <li><strong>特效与 UI</strong>：弹道、光束、爆炸、烟尘、护盾、血迹、残骸全面替换；建造栏、小地图、图标与 42 个 Compose UI 资源同步重绘。</li>
+          </ul>
+        </div>
+
+        <div class="wbs-item" id="wbs-d">
+          <div class="wbs-head"><span class="wbs-letter">D</span><h4>内容迁移顺序</h4><span class="hint">按类分批，先易后难</span></div>
+          <ul>
+            <li><strong>地面主力（45 个移动单位）</strong>：陆军 19 → 空军 13 → 海军 13。机械单位复用分件 + 程序化动画（炮塔、炮管后坐、履带 / 悬浮、旋翼、翼面）。</li>
+            <li><strong>机甲（13 个）</strong>：躯干 / 手臂 / 腿部分件 + 步态与攻击动画，复杂度高。</li>
+            <li><strong>建筑（41 个）</strong>：数量最多。建议做组件库——机库门、屋顶、吊车、雷达、发光条等拼装，而不是 41 套独立手做动画。</li>
+            <li><strong>虫族（20 个）</strong>：有机体动画最难，放在最后；用序列帧或 2.5D 软体 rig。</li>
+            <li><strong>收尾</strong>：示例单位 2 个、共享弹道 / 特效、图标与 UI。</li>
+          </ul>
+        </div>
+
+        <div class="wbs-item" id="wbs-e">
+          <div class="wbs-head"><span class="wbs-letter">E</span><h4>测试、验收与发布</h4><span class="hint">每阶段都跑</span></div>
+          <ul>
+            <li>资产校验器：尺寸、锚点、透明 / 品红残留、mask、帧数、命名、缺失文件。</li>
+            <li>视觉回归截图 + 性能基准：VRAM、draw calls、移动端帧率、加载耗时。</li>
+            <li>对局回放测试、模组兼容测试、经典 / 写实开关与回退演练。</li>
+            <li>文档与资产清单更新，确保新单位可以按流程进入流水线。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 路线图 -->
+    <section id="roadmap">
+      <div class="sec-head"><span class="sec-no">04</span><h2 class="title">分阶段路线图</h2></div>
+      <p class="sec-sub">以下工时为单人全职粗估，可按人力并行压缩；前提是采用 Blender / 分层程序化动画路线。</p>
+
+      <div class="effort">
+        <div class="cell"><b>6–9 个月</b><span>单人全职 · 完整落地</span></div>
+        <div class="cell"><b>4–6 个月</b><span>2–3 人并行（引擎 + 流水线 + 美术）</span></div>
+        <div class="cell"><b>2–3 周</b><span>先做垂直切片验证，再定批产节奏</span></div>
+      </div>
+
+      <div class="timeline">
+        <div class="phase">
+          <div class="p-top"><span class="p-tag">P0</span><h4>盘点与规范冻结</h4><span class="dur">1–2 周</span></div>
+          <p>输出 Art Bible、资产需求矩阵（121 条单位 × 分层 / 状态 / 帧）、命名与锚点规范，并选取 4–5 个试点单位。此阶段不改代码。</p>
+          <div class="accept"><b>出口标准：</b>规范文档评审通过，试点清单与验收口径确定。</div>
+        </div>
+
+        <div class="phase">
+          <div class="p-top"><span class="p-tag">P1</span><h4>垂直切片（打通全链路）</h4><span class="dur">3–4 周</span></div>
+          <p>用 <code>c_tank</code>、<code>hoverTank</code>、<code>c_artillery</code>、<code>c_turret_t1</code>、<code>landFactory</code> 跑通全流程：Blender 或 AI 分层资产 → 导出 → 游戏内线性过滤 / mipmap、body + turret 分层、残骸、自动阴影、队伍色 mask、美术包切换开关。</p>
+          <div class="accept"><b>验收：</b>60 FPS；40–120px 下可辨识；显存 / 包体达标；经典与写实可随时切换。</div>
+        </div>
+
+        <div class="phase">
+          <div class="p-top"><span class="p-tag">P2</span><h4>流水线工具化</h4><span class="dur">2–4 周</span></div>
+          <p>固化批量生成 / 拆件 / 对齐 / 切图 / 图集 / mipmap / 校验器与 QA 联系表，接入 Gradle（依赖 <code>generateAssetList</code> 流程）；用试点单位实测单单位工时，形成排期依据。</p>
+          <div class="accept"><b>验收：</b>新单位从源资产到入库可一键完成，单单位工时与失败率可量化。</div>
+        </div>
+
+        <div class="phase">
+          <div class="p-top"><span class="p-tag">P3</span><h4>主力部队批量替换</h4><span class="dur">6–10 周</span></div>
+          <p>陆军 19 → 空军 13 → 海军 13，共 45 个单位；机械类用分件 + 程序化动画（炮塔、炮管后坐、履带 / 悬浮、旋翼、翼面），同步替换弹道与爆炸 / 尾焰等基础特效。</p>
+          <div class="accept"><b>验收：</b>地面 / 空中 / 海上主力全量切换完成，同屏 200 单位帧率稳定。</div>
+        </div>
+
+        <div class="phase">
+          <div class="p-top"><span class="p-tag">P4</span><h4>机甲与建筑</h4><span class="dur">6–10 周 · 可与 P3 并行</span></div>
+          <p>机甲 13 个：躯干 / 手臂 / 腿部分件 + 步态与攻击动画。建筑 41 个：组件库拼装 + 建造 / 生产 / 受损 / 摧毁状态机，优先复用部件而不是逐套手做。</p>
+          <div class="accept"><b>验收：</b>机甲与建筑全部替换；建筑组件可复用，新增建筑无需重做整套动画。</div>
+        </div>
+
+        <div class="phase">
+          <div class="p-top"><span class="p-tag">P5</span><h4>虫族与全量特效 / UI</h4><span class="dur">5–7 周</span></div>
+          <p>虫族 20 个：帧序列或 2.5D 软体绑定（最难的放最后）；补齐光束、护盾、烟尘、血迹、残骸；重做建造栏、小地图、图标与 42 个 UI 资源。</p>
+          <div class="accept"><b>验收：</b>121 条图册单位与全部 drawable / UI 资源无遗漏，风格统一。</div>
+        </div>
+
+        <div class="phase">
+          <div class="p-top"><span class="p-tag">P6</span><h4>性能、多端与 Beta 发布</h4><span class="dur">3–5 周</span></div>
+          <p>Android 纹理压缩 / LOD / 内存预算、Skia 与 Slick 行为一致、Canvas 回退验证、模组兼容与联机回归、视觉回归与灰度开关；发布可切换的写实美术包，并考虑设为默认。</p>
+          <div class="accept"><b>验收：</b>四端渲染一致；移动端帧率 / 内存达标；可一键回退经典风格。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 风险 -->
+    <section id="risks">
+      <div class="sec-head"><span class="sec-no">05</span><h2 class="title">主要风险与对策</h2></div>
+      <p class="sec-sub">按影响程度排序，P1 切片阶段就要开始验证前两条。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>风险</th><th>原因</th><th>对策</th></tr></thead>
+          <tbody>
+            <tr><td>多帧 / 多状态一致性差</td><td>AI 逐帧生成容易变形、比例漂移</td><td>机械单位以 Blender 固定相机 / 灯光渲染分层件为主；AI 只做概念、纹理与虫族素材</td></tr>
+            <tr><td>资产量爆炸</td><td>121 单位 × 多状态 × 多分辨率 × 特效</td><td>组件库复用（建筑 / 炮塔 / 机甲件）、程序化动画替代逐帧、只做关键状态、LOD 分级</td></tr>
+            <tr><td>移动端性能与内存</td><td>高清纹理 VRAM 与带宽压力大</td><td>512 / 256 / 128 三档 LOD、mipmap、图集、ASTC / ETC2，渲染基准纳入 CI</td></tr>
+            <tr><td>写实风格下识别度低</td><td>低饱和写实装甲 + 游戏内仅 40–120px</td><td>队伍色发光条 / mask 涂装、强化轮廓与对比度、重绘图标与缩略图</td></tr>
+            <tr><td>模组 / 联机兼容性</td><td>改动 INI 键、资源名或同步数据</td><td>不改玩法字段；写实包作为可选覆盖层、逐单位回退；视觉纯客户端</td></tr>
+            <tr><td>范围失控</td><td>一次全换 121 单位 + 253 张 drawable</td><td>P1 垂直切片设量化验收门槛，按阶段放量，随时可切回经典风格</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6 下一步 -->
+    <section id="next">
+      <div class="sec-head"><span class="sec-no">06</span><h2 class="title">建议的下一步</h2></div>
+      <p class="sec-sub">先花 2–3 周做一个垂直切片，不要一上来铺 121 个单位。</p>
+      <ul class="checklist">
+        <li><b>选 6 个代表条目</b>：<code>c_tank</code>、<code>heavyTank</code>、<code>hoverTank</code>、<code>c_artillery</code> + <code>c_turret_t1</code> + <code>landFactory</code>。</li>
+        <li><b>验证两条资产路线</b>：2–3 个用 Blender 分层预渲染，其余用 AI 生成 + 拆件；量化单单位耗时、返工率与风格一致性。</li>
+        <li><b>引擎只做最小改造</b>：高分辨率贴图与过滤、body + turret 分层与锚点、残骸、自动阴影、队伍色 mask、写实美术包开关。</li>
+        <li><b>三条验收线</b>：实际缩放比例下好看且一眼能认出单位；200 个单位同屏不掉帧；显存 / 包体在 Android 可接受范围。</li>
+        <li><b>再定 P2 节奏</b>：切片跑通后，用实测单单位工时反推批产周期、人力配置与预算，项目工期才真正可控。</li>
+      </ul>
+      <div class="callout">
+        <div class="ct">P0 交付物（v1.0 已冻结）</div>
+        <p>Art Bible、命名与锚点规范、121 条资产需求矩阵与 P1 试点清单已产出：<a href="P0-写实美术规范与资产需求矩阵.html"><b>P0-写实美术规范与资产需求矩阵.html</b></a>；结构化数据与导出工具见 <code>docs/p0/</code>。</p>
+      </div>
+      <div class="callout">
+        <div class="ct">P1 垂直切片（已完成，v1.0）</div>
+        <p>5 个试点单位（c_tank、hoverTank、c_artillery、c_turret_t1、landFactory）的分层写实资产、导出管线与运行时写实风格包（设置 → 显示 → 写实科幻美术包）已交付：<a href="P1-垂直切片交付报告.html"><b>P1-垂直切片交付报告.html</b></a>；源资产见 <code>art-src/</code>，管线见 <code>tools/art-pipeline/</code>，运行时包见 <code>assets/stylepacks/realistic/</code>。</p>
+      </div>
+      <div class="callout">
+        <div class="ct">P1.1 画质优化（已完成）</div>
+        <p>修复 P1 运行时固定 64px LOD 在高倍缩放下发糊的问题：6 级 LOD（512→16px）按镜头 zoom 动态切换，默认 LOD1=256px，并对 512px 母版与小 LOD 增加可复现的细节增强；P1.2 进一步将 c_artillery 与 landFactory 重绘为严格俯视并修正占位比例。实测数据与实机前/后对比见 <a href="P1.1-画质优化报告.html"><b>P1.1-画质优化报告.html</b></a>（§07 为 P1.2 比例/视角修正）。</p>
+      </div>
+    </section>
+
+    <!-- 附录 -->
+    <section id="appendix">
+      <div class="sec-head"><span class="sec-no">A</span><h2 class="title">附录：关键文件索引与数据口径</h2></div>
+      <p class="sec-sub">便于对照源码与资源；路径均相对仓库根目录。</p>
+
+      <h3><span class="tag">FILES</span>关键文件与目录</h3>
+      <div class="files">
+        <div class="file"><code>assets/units/**</code><span>单位定义与图片（131 份含 <code>[core]</code> 的 INI，277 张 PNG）；示例：<code>tanks/tank.ini</code>、<code>helicopter/helicopter.ini</code>、<code>experimental_spider/</code>、<code>classic_bugs/</code>、<code>turrets/</code>、<code>shared/</code></span></div>
+        <div class="file"><code>assets/drawable/</code><span>旧硬编码单位、弹道、爆炸、烟雾、护盾、血迹、图标等 253 张 PNG（约 3.8 MB）</span></div>
+        <div class="file"><code>assets/shaders/</code><span><code>hueAddTeamColor</code>、<code>hueShiftTeamColor</code>、<code>pureGreenTeamColor</code> 等队伍着色着色器</span></div>
+        <div class="file"><code>ui/src/commonMain/composeResources/</code><span>Compose Multiplatform UI 资源（42 项）</span></div>
+        <div class="file"><code>core/.../gameFramework/graphics/GraphicsEngine.kt</code><span>渲染后端统一接口（各后端经 <code>GraphicsBackendCapabilities</code> 声明能力）</span></div>
+        <div class="file"><code>desktop/.../slick/SlickGraphicsEngine.kt</code><span>Desktop Slick2D（OpenGL，默认后端）</span></div>
+        <div class="file"><code>core/.../render/SkiaGraphicsEngine.kt</code><span>Desktop Skia 后端（无 GLSL 着色器，走 CPU 队伍染色路径）</span></div>
+        <div class="file"><code>android/.../AndroidGraphicsEngine.kt</code><span>Android 后端（OpenGL ES / Canvas 回退）</span></div>
+        <div class="file"><code>mod-api/.../api/Graphics.kt</code><span>模组图形扩展点：<code>registerTexture</code>、<code>registerUnitRenderer</code>、<code>registerAnimation</code>、<code>setUnitShader</code> 等</span></div>
+        <div class="file"><code>docs/完整单位图册_写实科幻版.html</code><span>目标风格基准（121 条写实科幻重绘图册）</span></div>
+        <div class="file"><code>docs/RWX项目深度解析与扩展指南.md</code><span>仓库架构、渲染管线与扩展机制参考</span></div>
+      </div>
+
+      <details class="more">
+        <summary>数据口径说明（展开）</summary>
+        <div class="inner">
+          <p>以下数字为 2026-12-27 对当前 <code>dev</code> 分支工作区的实测扫描：</p>
+          <ul>
+            <li><code>assets/units</code> 下含 <code>[core]</code> 的 INI 共 <strong>131</strong> 份（含变形 / 部署 / 子状态、模块化蜘蛛插槽、示例条目等）；其中 103 份配置 <code>image</code>、35 份 <code>image_turret</code>、56 份 <code>image_wreak</code>、6 份 <code>image_back</code>，9 个单位共 21 个 <code>[arm_*]</code> 旋转部件。</li>
+            <li>单位 INI 的 <code>total_frames</code> 求和为 <strong>175</strong>；23 个 INI 为多帧（&gt;1），最大 6 帧；原始单位 PNG 长边中位数约 47px、最大 562px。</li>
+            <li><code>assets/drawable</code> 共 <strong>253</strong> 张 PNG（约 3.8 MB）；<code>assets/units/shared</code> 另有 48 张共享弹道 / 光束 / 辅助图。</li>
+            <li>图册 121 条 = 119 条单位与建筑 + 2 条示例：陆军 19、空军 13、海军 13、机甲 13、建筑 41、虫族 20、示例 2。</li>
+            <li>工期为单人全职粗估，基于“Blender / 分层程序化动画路线”的假设；若改为逐帧手绘动画，美术工期会成倍增加。</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+  </article>
+</div>
+
+<footer>
+  <div class="foot-inner">
+    <span>RWX · 写实科幻美术与动画全量替换方案 · v1.0（2026-12-27）</span>
+    <span>离线文档 · 无外部资源 · 可直接打印 / 另存</span>
+  </div>
+</footer>
+
+<button id="top" type="button" aria-label="回到顶部">↑</button>
+
+<script>
+(function(){
+  var doc = document.documentElement;
+  var bar = document.getElementById('progress');
+  var note = document.getElementById('progressNote');
+  var topBtn = document.getElementById('top');
+  function onScroll(){
+    var max = doc.scrollHeight - doc.clientHeight;
+    var p = max > 0 ? Math.min(100, Math.max(0, Math.round(doc.scrollTop / max * 100))) : 0;
+    bar.style.width = p + '%';
+    if (note) note.innerHTML = '阅读进度 <b>' + p + '%</b>';
+    if (p > 12) topBtn.classList.add('show'); else topBtn.classList.remove('show');
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', onScroll);
+  onScroll();
+  topBtn.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+
+  // scroll spy
+  var links = Array.prototype.slice.call(document.querySelectorAll('#tocList a'));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  var targets = Object.keys(map).map(function(id){ return document.getElementById(id); }).filter(Boolean);
+  function setActive(id){
+    links.forEach(function(a){ a.classList.toggle('active', a.getAttribute('href') === '#' + id); });
+  }
+  if ('IntersectionObserver' in window && targets.length){
+    var visible = {};
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){ visible[e.target.id] = e.isIntersecting ? e.intersectionRatio : 0; });
+      var best = null, bestRatio = 0;
+      Object.keys(visible).forEach(function(id){ if (visible[id] > bestRatio){ best = id; bestRatio = visible[id]; } });
+      if (best) setActive(best);
+    }, {rootMargin:'-15% 0px -65% 0px', threshold:[0, 0.2, 0.5, 1]});
+    targets.forEach(function(t){ io.observe(t); });
+  }
+  // close mobile toc after choosing an anchor
+  var mt = document.querySelector('.mobile-toc');
+  if (mt){
+    mt.addEventListener('click', function(e){
+      if (e.target && e.target.tagName === 'A') mt.removeAttribute('open');
+    });
+  }
+})();
+</script>
+</body>
+</html>

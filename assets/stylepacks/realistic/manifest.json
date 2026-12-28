@@ -1,0 +1,23 @@
+{
+ "schemaVersion": 2,
+ "id": "realistic",
+ "name": "Realistic Sci-Fi Style Pack (P1.1 detail pass)",
+ "version": "0.2.0-p1.1",
+ "defaultLod": 1,
+ "lods": [
+  512,
+  256,
+  128,
+  64,
+  32,
+  16
+ ],
+ "canvas": 512,
+ "units": [
+  "c_artillery",
+  "c_tank",
+  "c_turret_t1",
+  "hoverTank",
+  "landFactory"
+ ]
+}

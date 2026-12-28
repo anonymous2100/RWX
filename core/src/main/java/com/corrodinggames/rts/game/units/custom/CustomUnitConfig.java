@@ -937,6 +937,24 @@ public final class CustomUnitConfig implements UnitType {
     /* JADX INFO: renamed from: du */
     AnimationConfig attackAnimation = new AnimationConfig("attack");
 
+    /**
+     * RWX: detach legacy frame/scale/direction animations when an external style pack replaces
+     * the sprite sheet with a single static layer (the realistic style pack drives motion itself).
+     */
+    public void rwxClearAnimations() {
+        this.animations.clear();
+        this.movingAnimation = new AnimationConfig("moving");
+        this.idleAnimation = new AnimationConfig("idle");
+        this.attackAnimation = new AnimationConfig("attack");
+        this.directionConfig = null;
+        this.createdAnimation = null;
+        this.underConstructionAnimation = null;
+        this.underConstructionWithLinkedBuiltTimeAnimation = null;
+        this.queuedUnitsAnimation = null;
+        this.repairAnimation = null;
+        this.reclaimAnimation = null;
+    }
+
     public boolean fe = true;
 
     /* JADX INFO: renamed from: fK */

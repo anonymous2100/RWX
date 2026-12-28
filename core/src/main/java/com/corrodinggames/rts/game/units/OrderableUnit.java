@@ -4375,6 +4375,10 @@ public abstract class OrderableUnit extends UnitBase {
     @Override // com.corrodinggames.rts.game.units.BaseUnit, com.corrodinggames.rts.gameFramework.GameObject
     public boolean c(float f) {
         GameEngine gameEngine = GameEngine.getInstance();
+        // RWX hook: realistic style pack may draw classic (hard-coded) units itself
+        if (io.github.rwx.stylepack.RealisticStylePack.drawClassicUnit(this, gameEngine)) {
+            return true;
+        }
         GraphicsEngine graphicsEngine = gameEngine.renderGraphicsEngine;
         Paint renderPaint = getRenderPaint();
         float fCD = getRenderScale();

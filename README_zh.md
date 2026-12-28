@@ -64,6 +64,15 @@
 更多信息请参考 [CI/CD 配置](.github/workflows/ci.yml) 以及
 [文档站快速开始](https://rwx-docs.netlify.app/zh/tutorial/getting-started)。
 
+也可以使用 `scripts/` 下的封装脚本（自动检查 JDK 25、定位 Android SDK，并在结束后列出产物路径）：
+
+| 平台 | 桌面 | Android | 全部 |
+| --- | --- | --- | --- |
+| Windows | `scripts\build-desktop.cmd [dist\|jar\|compile\|test\|run]` | `scripts\build-android.cmd [release\|debug]` | `scripts\build-all.cmd` |
+| Linux / macOS | `scripts/build-desktop.sh [dist\|jar\|compile\|test\|run]` | `scripts/build-android.sh [release\|debug]` | `scripts/build-all.sh` |
+
+桌面脚本默认目标为 `dist`（发行包）；`build-all` 默认构建桌面 `jar` + Android `release`。常用参数：`-Clean` / `--clean`、`-Version <ver>` / `--version <ver>`、`-NoDaemon` / `--no-daemon`。Android 正式签名通过环境变量 `KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 提供。构建成功后可分发的产物（桌面安装包、单文件 JAR、Android APK）会自动复制到仓库根目录的 `releases/`。
+
 ## 感谢
 
 UI设计参考了[RWPP](https://github.com/RWPP-Team/RWPP)

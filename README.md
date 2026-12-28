@@ -62,6 +62,15 @@ Java 25 is required. Common release tasks:
 See the [workflow](.github/workflows/ci.yml) and the
 [getting started guide](https://rwx-docs.netlify.app/tutorial/getting-started) for more details.
 
+Wrapper scripts in `scripts/` are also available (they check JDK 25, locate the Android SDK and print artifact paths):
+
+| Platform | Desktop | Android | All |
+| --- | --- | --- | --- |
+| Windows | `scripts\build-desktop.cmd [dist\|jar\|compile\|test\|run]` | `scripts\build-android.cmd [release\|debug]` | `scripts\build-all.cmd` |
+| Linux / macOS | `scripts/build-desktop.sh [dist\|jar\|compile\|test\|run]` | `scripts/build-android.sh [release\|debug]` | `scripts/build-all.sh` |
+
+Desktop scripts default to `dist` (distribution package); `build-all` defaults to desktop `jar` + Android `release`. Common options: `-Clean` / `--clean`, `-Version <ver>` / `--version <ver>`, `-NoDaemon` / `--no-daemon`. Android release signing reads the `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` environment variables. After a successful build, distributable artifacts (desktop installers, the single JAR and Android APKs) are copied automatically to `releases/` in the repository root.
+
 ## Thanks
 
 The UI design references [RWPP](https://github.com/RWPP-Team/RWPP)

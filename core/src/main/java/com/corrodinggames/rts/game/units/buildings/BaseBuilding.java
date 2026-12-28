@@ -342,6 +342,10 @@ public abstract class BaseBuilding extends OrderableUnit {
     // com.corrodinggames.rts.game.units.OrderableUnit, com.corrodinggames.rts.game.units.BaseUnit, com.corrodinggames.rts.gameFramework.GameObject
     public boolean c(float f) {
         GameEngine gameEngine = GameEngine.getInstance();
+        // RWX hook: realistic style pack may draw classic (hard-coded) buildings itself
+        if (io.github.rwx.stylepack.RealisticStylePack.drawClassicBuilding(this, gameEngine)) {
+            return true;
+        }
         int i = this.currentAnimationFrame * this.es;
         RectF rectFCF = getUnitBounds();
         dv.a(i, 0, i + this.es, 0 + this.et);
@@ -353,6 +357,9 @@ public abstract class BaseBuilding extends OrderableUnit {
     // com.corrodinggames.rts.game.units.OrderableUnit, com.corrodinggames.rts.game.units.BaseUnit, com.corrodinggames.rts.gameFramework.GameObject
     public void d(float f) {
         super.d(f);
+        if (io.github.rwx.stylepack.RealisticStylePack.isClassicBuildingStyled(this)) {
+            return;
+        }
         if (this.overlayTexture == null) {
             return;
         }
