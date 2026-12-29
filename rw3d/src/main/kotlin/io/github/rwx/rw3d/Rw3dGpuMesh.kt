@@ -1,14 +1,17 @@
 package io.github.rwx.rw3d
 
 import org.lwjgl.BufferUtils
+import org.lwjgl.opengl.ARBDrawInstanced
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL13
 import org.lwjgl.opengl.GL15
 
 /**
- * Interleaved OpenGL VBO (+ optional IBO) backing either:
+ * Interleaved OpenGL VBO (+ optional IBO) backing:
  * - **Compact indexed meshes** (12 floats = 48 bytes/vertex + `uint16`/`uint32` IBO) for
  *   chunked terrain and authentic `RWM3` units, where `scene.vert` derives `local = gl_Vertex.xyz`.
+ * - **Relief indexed meshes** (15 floats = 60 bytes/vertex + IBO) for Mod 2D->3D extruded
+ *   sprites carrying `sourceUV` (`GL_TEXTURE1`) into `unitAtlas`.
  * - **Full non-indexed meshes** (20 floats = 80 bytes/vertex) for procedural meshes using `plateUV`.
  */
 class Rw3dGpuMesh private constructor(
@@ -18,6 +21,7 @@ class Rw3dGpuMesh private constructor(
     val indexCount: Int,
     private val indexType: Int,
     private val isCompact: Boolean,
+    private val hasSourceUv: Boolean = false,
 ) {
     /** Builds a full 80-byte non-indexed VBO from a [MeshData]. */
     constructor(data: MeshData) : this(
@@ -29,9 +33,42 @@ class Rw3dGpuMesh private constructor(
         isCompact = false,
     )
 
-    /** Draws this mesh standalone (handles both compact indexed and full non-indexed). */
+    /** Draws this mesh standalone (handles compact indexed, relief indexed with sourceUV, and full non-indexed). */
     fun draw() {
         if (vboId == 0 || vertexCount == 0) return
+        if (hasSourceUv) {
+            if (iboId == 0 || indexCount == 0) return
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
+            GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY)
+            GL11.glEnableClientState(GL11.GL_NORMAL_ARRAY)
+            GL11.glEnableClientState(GL11.GL_COLOR_ARRAY)
+            GL11.glVertexPointer(3, GL11.GL_FLOAT, RELIEF_STRIDE_BYTES, 0L)
+            GL11.glNormalPointer(GL11.GL_FLOAT, RELIEF_STRIDE_BYTES, 12L)
+            GL11.glColorPointer(3, GL11.GL_FLOAT, RELIEF_STRIDE_BYTES, 24L)
+
+            GL13.glMultiTexCoord4f(GL13.GL_TEXTURE2, 0f, 0f, 0f, 0f)
+            GL13.glMultiTexCoord4f(GL13.GL_TEXTURE3, 0f, 0f, 0f, 0f)
+            GL13.glClientActiveTexture(GL13.GL_TEXTURE0)
+            GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY)
+            GL11.glTexCoordPointer(3, GL11.GL_FLOAT, RELIEF_STRIDE_BYTES, 36L)
+            GL13.glClientActiveTexture(GL13.GL_TEXTURE1)
+            GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY)
+            GL11.glTexCoordPointer(3, GL11.GL_FLOAT, RELIEF_STRIDE_BYTES, 48L)
+
+            GL11.glDrawElements(GL11.GL_TRIANGLES, indexCount, indexType, 0L)
+
+            GL13.glClientActiveTexture(GL13.GL_TEXTURE1)
+            GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY)
+            GL13.glClientActiveTexture(GL13.GL_TEXTURE0)
+            GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY)
+            GL11.glDisableClientState(GL11.GL_COLOR_ARRAY)
+            GL11.glDisableClientState(GL11.GL_NORMAL_ARRAY)
+            GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY)
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0)
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0)
+            return
+        }
         if (isCompact) {
             beginCompactBatch()
             try {
@@ -89,10 +126,26 @@ class Rw3dGpuMesh private constructor(
         GL11.glDrawElements(GL11.GL_TRIANGLES, indexCount, indexType, 0L)
     }
 
+    /** Instanced draw inside [beginCompactBatch] .. [endCompactBatch] for `fleet.vert`. */
+    fun drawInstancedInCompactBatch(instanceCount: Int) {
+        if (vboId == 0 || iboId == 0 || indexCount == 0 || instanceCount <= 0) return
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
+        GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
+        GL11.glVertexPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 0L)
+        GL11.glNormalPointer(GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 12L)
+        GL11.glColorPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 24L)
+        GL11.glTexCoordPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 36L)
+        ARBDrawInstanced.glDrawElementsInstancedARB(GL11.GL_TRIANGLES, indexCount, indexType, 0L, instanceCount)
+    }
+
     /** Position-only draw inside [beginShadowBatch] .. [endShadowBatch] for the shadow depth pass. */
     fun drawPositionOnlyInBatch() {
         if (vboId == 0 || vertexCount == 0) return
-        val stride = if (isCompact) COMPACT_STRIDE_BYTES else FULL_STRIDE_BYTES
+        val stride = when {
+            hasSourceUv -> RELIEF_STRIDE_BYTES
+            isCompact -> COMPACT_STRIDE_BYTES
+            else -> FULL_STRIDE_BYTES
+        }
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
         GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L)
         if (iboId != 0 && indexCount > 0) {
@@ -117,8 +170,60 @@ class Rw3dGpuMesh private constructor(
     companion object {
         const val FULL_FLOATS_PER_VERTEX = 20
         const val FULL_STRIDE_BYTES = FULL_FLOATS_PER_VERTEX * 4
+        const val RELIEF_FLOATS_PER_VERTEX = 15
+        const val RELIEF_STRIDE_BYTES = RELIEF_FLOATS_PER_VERTEX * 4
         const val COMPACT_FLOATS_PER_VERTEX = 12
         const val COMPACT_STRIDE_BYTES = COMPACT_FLOATS_PER_VERTEX * 4
+
+        /** Uploads a 60-byte interleaved VBO carrying `sourceUV` (`GL_TEXTURE1`) + indexed IBO. */
+        fun fromIndexedWithSourceUv(
+            positions: FloatArray,
+            normals: FloatArray,
+            colors: FloatArray,
+            props: FloatArray,
+            sourceUv: FloatArray,
+            indices: IntArray,
+        ): Rw3dGpuMesh {
+            val vc = positions.size / 3
+            val ic = indices.size
+            if (vc == 0 || ic == 0) {
+                return Rw3dGpuMesh(0, 0, 0, 0, 0, isCompact = false, hasSourceUv = true)
+            }
+            val vBuf = BufferUtils.createFloatBuffer(vc * RELIEF_FLOATS_PER_VERTEX)
+            for (v in 0 until vc) {
+                val i3 = v * 3
+                vBuf.put(positions[i3]).put(positions[i3 + 1]).put(positions[i3 + 2])
+                vBuf.put(normals[i3]).put(normals[i3 + 1]).put(normals[i3 + 2])
+                vBuf.put(colors[i3]).put(colors[i3 + 1]).put(colors[i3 + 2])
+                vBuf.put(props[i3]).put(props[i3 + 1]).put(props[i3 + 2])
+                vBuf.put(sourceUv[i3]).put(sourceUv[i3 + 1]).put(sourceUv[i3 + 2])
+            }
+            vBuf.flip()
+
+            val vbo = GL15.glGenBuffers()
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo)
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, vBuf, GL15.GL_STATIC_DRAW)
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0)
+
+            val ibo = GL15.glGenBuffers()
+            val indexType: Int
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, ibo)
+            if (vc <= 65535) {
+                indexType = GL11.GL_UNSIGNED_SHORT
+                val sBuf = BufferUtils.createShortBuffer(ic)
+                for (i in 0 until ic) sBuf.put(indices[i].toShort())
+                sBuf.flip()
+                GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, sBuf, GL15.GL_STATIC_DRAW)
+            } else {
+                indexType = GL11.GL_UNSIGNED_INT
+                val iBuf = BufferUtils.createIntBuffer(ic)
+                iBuf.put(indices).flip()
+                GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, iBuf, GL15.GL_STATIC_DRAW)
+            }
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0)
+
+            return Rw3dGpuMesh(vc, vbo, ibo, ic, indexType, isCompact = false, hasSourceUv = true)
+        }
 
         /** Uploads a compact 48-byte interleaved VBO + indexed `uint16`/`uint32` IBO. */
         fun fromIndexed(
@@ -200,6 +305,7 @@ class Rw3dGpuMesh private constructor(
             GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY)
             GL11.glEnableClientState(GL11.GL_NORMAL_ARRAY)
             GL11.glEnableClientState(GL11.GL_COLOR_ARRAY)
+            GL13.glMultiTexCoord3f(GL13.GL_TEXTURE1, 0f, 0f, 0f)
             GL13.glMultiTexCoord4f(GL13.GL_TEXTURE2, 0f, 0f, 0f, 0f)
             GL13.glMultiTexCoord4f(GL13.GL_TEXTURE3, 0f, 0f, 0f, 0f)
             GL13.glClientActiveTexture(GL13.GL_TEXTURE0)

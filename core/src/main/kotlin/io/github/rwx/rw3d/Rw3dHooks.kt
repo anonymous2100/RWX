@@ -1,6 +1,7 @@
 package io.github.rwx.rw3d
 
 import com.corrodinggames.rts.game.GameLogic
+import com.corrodinggames.rts.game.units.UnitType
 import com.corrodinggames.rts.gameFramework.GameObject
 
 /**
@@ -36,6 +37,34 @@ interface Rw3dRendererHook {
     fun onMouseWheel(change: Int): Boolean
 
     fun onKeyPressed(key: Int): Boolean
+
+    /**
+     * Writes the 4 clockwise ground-projected viewport corners `[x0,y0, x1,y1, x2,y2, x3,y3]`
+     * into [outWorldXY8]. Returns `false` if 3D mode is off or unprojection fails.
+     */
+    fun getViewportQuad(outWorldXY8: FloatArray): Boolean = false
+
+    /**
+     * Submits a building placement preview for 3D holographic rendering. Returns `true`
+     * when the 3D renderer handles drawing so the caller skips the 2D preview overlay.
+     */
+    fun submitPlacementPreview(
+        unitType: UnitType,
+        worldX: Float,
+        worldY: Float,
+        radius: Float,
+        canPlace: Boolean,
+        engageRange: Float,
+        footprintLeft: Float,
+        footprintTop: Float,
+        footprintRight: Float,
+        footprintBottom: Float,
+        hasFootprint: Boolean,
+    ): Boolean = false
+
+    fun clearPlacementPreviews() {}
+
+    fun onAtomicDetonation(worldX: Float, worldY: Float, worldZ: Float) {}
 
     fun onShutdown()
 }
@@ -101,6 +130,47 @@ object Rw3dBridge {
         val current = hook ?: return false
         if (!current.isEnabled) return false
         return current.mapPointerCoords(screenX, screenY, out)
+    }
+
+    @JvmStatic
+    fun getViewportQuad(outWorldXY8: FloatArray): Boolean {
+        val current = hook ?: return false
+        if (!current.isEnabled || outWorldXY8.size < 8) return false
+        return current.getViewportQuad(outWorldXY8)
+    }
+
+    @JvmStatic
+    fun submitPlacementPreview(
+        unitType: UnitType,
+        worldX: Float,
+        worldY: Float,
+        radius: Float,
+        canPlace: Boolean,
+        engageRange: Float,
+        footprintLeft: Float,
+        footprintTop: Float,
+        footprintRight: Float,
+        footprintBottom: Float,
+        hasFootprint: Boolean,
+    ): Boolean {
+        val current = hook ?: return false
+        if (!current.isEnabled) return false
+        return current.submitPlacementPreview(
+            unitType, worldX, worldY, radius, canPlace, engageRange,
+            footprintLeft, footprintTop, footprintRight, footprintBottom, hasFootprint,
+        )
+    }
+
+    @JvmStatic
+    fun clearPlacementPreviews() {
+        hook?.clearPlacementPreviews()
+    }
+
+    @JvmStatic
+    fun onAtomicDetonation(worldX: Float, worldY: Float, worldZ: Float) {
+        val current = hook ?: return
+        if (!current.isEnabled) return
+        current.onAtomicDetonation(worldX, worldY, worldZ)
     }
 
     @JvmStatic

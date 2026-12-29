@@ -1291,6 +1291,7 @@ public class Projectile extends PositionedObject {
                             }
                         }
                         if (this.isNuke && projectileTemplate.explodeEffect == null) {
+                            io.github.rwx.rw3d.Rw3dBridge.onAtomicDetonation(this.hitX, this.hitY, this.hitZ);
                             gameEngine.soundEngine.playSoundAt(SoundEngine.nukeExplodeSound, 1.6f, 0.7f, this.hitX, this.hitY);
                             gameEngine.effectManager.setOverrideEffectQuality(EffectQuality.critical);
                             Effect effectCreateLightEffect = gameEngine.effectManager.createLightEffect(this.hitX, this.hitY, this.posZ, ArgbColor.a(255, 255, 255, 255));

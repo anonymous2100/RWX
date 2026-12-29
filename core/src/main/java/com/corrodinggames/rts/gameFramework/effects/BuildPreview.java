@@ -101,7 +101,7 @@ public class BuildPreview {
     public int previewUnitLevel = 1;
 
     /* JADX INFO: renamed from: p */
-    boolean wasEverPlaceable = false;
+    public boolean wasEverPlaceable = false;
 
     /* JADX INFO: renamed from: q */
     public boolean forceDraw = false;

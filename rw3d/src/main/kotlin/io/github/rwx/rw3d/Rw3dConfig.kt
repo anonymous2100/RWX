@@ -14,6 +14,9 @@ object Rw3dConfig {
     @Volatile
     var quality: Int = readInt("rw3d.quality", 1).coerceIn(0, 2)
 
+    @Volatile
+    var unbatched: Boolean = readBoolean("rw3d.unbatched", false)
+
     fun toggleEnabled(): Boolean {
         val next = !enabled
         enabled = next

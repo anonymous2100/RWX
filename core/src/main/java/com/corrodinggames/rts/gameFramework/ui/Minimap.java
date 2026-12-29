@@ -162,6 +162,8 @@ public class Minimap {
     /* JADX INFO: renamed from: E */
     final Rect cameraViewportRect = new Rect();
 
+    private final float[] rw3dViewportQuad = new float[8];
+
     /* JADX INFO: renamed from: L */
     float elementPositionRefreshTimer = 0.0f;
 
@@ -919,25 +921,43 @@ public class Minimap {
                 graphicsEngine.a(pointWorldToScreen2.worldX, pointWorldToScreen2.worldY, f3, projectile.sourceUnit.team.teamColorPaint);
             }
         }
-        Point pointWorldToScreen3 = worldToScreen(gameEngine.viewpointXSnapped, gameEngine.viewpointYSnapped);
-        this.cameraViewportRect.a = pointWorldToScreen3.worldX;
-        this.cameraViewportRect.b = pointWorldToScreen3.worldY;
-        Point pointWorldToScreen4 = worldToScreen(gameEngine.viewpointXSnapped + gameEngine.visibleWorldWidth, gameEngine.viewpointYSnapped + gameEngine.visibleWorldHeight);
-        this.cameraViewportRect.c = pointWorldToScreen4.worldX;
-        this.cameraViewportRect.d = pointWorldToScreen4.worldY;
-        if (this.cameraViewportRect.a < this.minimapBoundsRect.a) {
-            this.cameraViewportRect.a = this.minimapBoundsRect.a;
+        if (io.github.rwx.rw3d.Rw3dBridge.getViewportQuad(this.rw3dViewportQuad)) {
+            float minX = this.minimapBoundsRect.a;
+            float minY = this.minimapBoundsRect.b;
+            float maxX = this.minimapBoundsRect.c;
+            float maxY = this.minimapBoundsRect.d;
+            float[] sx = new float[4];
+            float[] sy = new float[4];
+            for (int qi = 0; qi < 4; qi++) {
+                Point qp = worldToScreen(this.rw3dViewportQuad[qi * 2], this.rw3dViewportQuad[qi * 2 + 1]);
+                sx[qi] = Math.max(minX, Math.min(maxX, (float) qp.worldX));
+                sy[qi] = Math.max(minY, Math.min(maxY, (float) qp.worldY));
+            }
+            for (int qi = 0; qi < 4; qi++) {
+                int next = (qi + 1) & 3;
+                graphicsEngine.a(sx[qi], sy[qi], sx[next], sy[next], this.cameraViewportPaint);
+            }
+        } else {
+            Point pointWorldToScreen3 = worldToScreen(gameEngine.viewpointXSnapped, gameEngine.viewpointYSnapped);
+            this.cameraViewportRect.a = pointWorldToScreen3.worldX;
+            this.cameraViewportRect.b = pointWorldToScreen3.worldY;
+            Point pointWorldToScreen4 = worldToScreen(gameEngine.viewpointXSnapped + gameEngine.visibleWorldWidth, gameEngine.viewpointYSnapped + gameEngine.visibleWorldHeight);
+            this.cameraViewportRect.c = pointWorldToScreen4.worldX;
+            this.cameraViewportRect.d = pointWorldToScreen4.worldY;
+            if (this.cameraViewportRect.a < this.minimapBoundsRect.a) {
+                this.cameraViewportRect.a = this.minimapBoundsRect.a;
+            }
+            if (this.cameraViewportRect.c > this.minimapBoundsRect.c) {
+                this.cameraViewportRect.c = this.minimapBoundsRect.c;
+            }
+            if (this.cameraViewportRect.b < this.minimapBoundsRect.b) {
+                this.cameraViewportRect.b = this.minimapBoundsRect.b;
+            }
+            if (this.cameraViewportRect.d > this.minimapBoundsRect.d) {
+                this.cameraViewportRect.d = this.minimapBoundsRect.d;
+            }
+            graphicsEngine.b(this.cameraViewportRect, this.cameraViewportPaint);
         }
-        if (this.cameraViewportRect.c > this.minimapBoundsRect.c) {
-            this.cameraViewportRect.c = this.minimapBoundsRect.c;
-        }
-        if (this.cameraViewportRect.b < this.minimapBoundsRect.b) {
-            this.cameraViewportRect.b = this.minimapBoundsRect.b;
-        }
-        if (this.cameraViewportRect.d > this.minimapBoundsRect.d) {
-            this.cameraViewportRect.d = this.minimapBoundsRect.d;
-        }
-        graphicsEngine.b(this.cameraViewportRect, this.cameraViewportPaint);
         this.effectPulsePhase += 6.0f * f;
         if (this.effectPulsePhase > 180.0f) {
             this.effectPulsePhase -= 180.0f;

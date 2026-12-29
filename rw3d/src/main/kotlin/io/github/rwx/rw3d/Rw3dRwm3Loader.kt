@@ -35,8 +35,11 @@ data class Rwm3Entry(
 enum class Rwm3PartKind {
     HULL,
     TURRET,
+    BARREL,
     SPINNER_Z,
     SPINNER_YZ,
+    BIPED_LEG,
+    SPIDER_LEG,
 }
 
 class IndexedPartMesh(
@@ -57,6 +60,10 @@ data class Rwm3PartData(
     val turretIndex: Int,
     val spinSpeed: Float,
     val indexed: IndexedPartMesh,
+    val pivotZ: Float = 0f,
+    val legIndex: Int = -1,
+    val stridePhase: Float = 0f,
+    val strideAmp: Float = 0f,
 ) {
     val vertexCount: Int get() = indexed.vertexCount
     val triangleCount: Int get() = indexed.triangleCount
@@ -424,6 +431,8 @@ object Rw3dRwm3Loader {
 
         val turretPivots = ArrayList<Triple<Float, Float, Int>>() // (px, py, turretIdx)
         var nextTurretIdx = 0
+        var nextBipedLeg = 0
+        var nextSpiderLeg = 0
         for (idx in pivots.indices) {
             val slot = idx + 1
             val spec = pivots[idx]
@@ -441,7 +450,7 @@ object Rw3dRwm3Loader {
                     val tIdx = matched?.third ?: nextTurretIdx++
                     if (matched == null) turretPivots.add(Triple(spec.x, spec.y, tIdx))
                     slotToPartKey[slot] = slot
-                    partMeta[slot] = Rwm3PartMeta(Rwm3PartKind.TURRET, spec.x, spec.y, tIdx, 0f)
+                    partMeta[slot] = Rwm3PartMeta(Rwm3PartKind.BARREL, spec.x, spec.y, tIdx, 0f)
                 }
                 2 -> {
                     slotToPartKey[slot] = slot
@@ -450,6 +459,22 @@ object Rw3dRwm3Loader {
                 6 -> {
                     slotToPartKey[slot] = slot
                     partMeta[slot] = Rwm3PartMeta(Rwm3PartKind.SPINNER_YZ, spec.x, spec.y, -1, spec.param)
+                }
+                7 -> {
+                    val lIdx = nextBipedLeg++
+                    slotToPartKey[slot] = slot
+                    partMeta[slot] = Rwm3PartMeta(
+                        Rwm3PartKind.BIPED_LEG, 0f, spec.y, -1, 0f,
+                        legIndex = lIdx, stridePhase = spec.x, strideAmp = spec.param,
+                    )
+                }
+                12 -> {
+                    val lIdx = nextSpiderLeg++
+                    slotToPartKey[slot] = slot
+                    partMeta[slot] = Rwm3PartMeta(
+                        Rwm3PartKind.SPIDER_LEG, spec.x, spec.y, -1, 0f,
+                        legIndex = lIdx,
+                    )
                 }
                 else -> {
                     slotToPartKey[slot] = 0
@@ -497,7 +522,32 @@ object Rw3dRwm3Loader {
             val meta = partMeta[key] ?: continue
             val indexed = builder.build()
             if (indexed.triangleCount > 0) {
-                parts.add(Rwm3PartData(meta.kind, meta.px, meta.py, meta.turretIndex, meta.spinSpeed, indexed))
+                var pivotZ = 0f
+                if (meta.kind == Rwm3PartKind.BARREL || meta.kind == Rwm3PartKind.BIPED_LEG) {
+                    var sumZ = 0f
+                    var maxZ = Float.NEGATIVE_INFINITY
+                    val vcPart = indexed.vertexCount
+                    for (vi in 0 until vcPart) {
+                        val zv = indexed.positions[vi * 3 + 2]
+                        sumZ += zv
+                        if (zv > maxZ) maxZ = zv
+                    }
+                    pivotZ = if (meta.kind == Rwm3PartKind.BIPED_LEG) maxZ else (sumZ / vcPart.coerceAtLeast(1))
+                }
+                parts.add(
+                    Rwm3PartData(
+                        kind = meta.kind,
+                        pivotX = meta.px,
+                        pivotY = meta.py,
+                        turretIndex = meta.turretIndex,
+                        spinSpeed = meta.spinSpeed,
+                        indexed = indexed,
+                        pivotZ = pivotZ,
+                        legIndex = meta.legIndex,
+                        stridePhase = meta.stridePhase,
+                        strideAmp = meta.strideAmp,
+                    ),
+                )
             }
         }
         return Rwm3UnitData(entry, parts, sqrt(maxRadiusSq))
@@ -518,6 +568,9 @@ object Rw3dRwm3Loader {
         val py: Float,
         val turretIndex: Int,
         val spinSpeed: Float,
+        val legIndex: Int = -1,
+        val stridePhase: Float = 0f,
+        val strideAmp: Float = 0f,
     )
 
     private class IndexedPartBuilder(sourceVertexCount: Int, indexCapacity: Int) {

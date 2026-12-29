@@ -36,6 +36,27 @@ class Rw3dCamera {
     var eyeZ: Float = 900f
         private set
 
+    var rightX: Float = 1f
+        private set
+    var rightY: Float = 0f
+        private set
+    var rightZ: Float = 0f
+        private set
+
+    var upX: Float = 0f
+        private set
+    var upY: Float = -0.788f
+        private set
+    var upZ: Float = 0.616f
+        private set
+
+    var backX: Float = 0f
+        private set
+    var backY: Float = 0.616f
+        private set
+    var backZ: Float = 0.788f
+        private set
+
     private val matrixBuf: FloatBuffer =
         ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val visBoundsOut = FloatArray(4)
@@ -77,14 +98,26 @@ class Rw3dCamera {
     private fun updateEyePosition() {
         val yawRad = Math.toRadians(yawDegrees.toDouble())
         val pitchRad = Math.toRadians(pitchDegrees.toDouble())
-        val sy = sin(yawRad)
-        val cy = cos(yawRad)
-        val sp = sin(pitchRad)
-        val cp = cos(pitchRad)
+        val sy = sin(yawRad).toFloat()
+        val cy = cos(yawRad).toFloat()
+        val sp = sin(pitchRad).toFloat()
+        val cp = cos(pitchRad).toFloat()
         val horiz = cp * distance
-        eyeX = (targetX - sy * horiz).toFloat()
-        eyeY = (targetY + cy * horiz).toFloat()
-        eyeZ = (targetZ + sp * distance).toFloat()
+        eyeX = targetX - sy * horiz
+        eyeY = targetY + cy * horiz
+        eyeZ = targetZ + sp * distance
+
+        rightX = cy
+        rightY = sy
+        rightZ = 0f
+
+        upX = sy * sp
+        upY = -cy * sp
+        upZ = cp
+
+        backX = -sy * cp
+        backY = cy * cp
+        backZ = sp
     }
 
     fun buildPerspectiveMatrix(aspect: Float): FloatArray {
@@ -106,27 +139,9 @@ class Rw3dCamera {
      */
     fun buildViewMatrix(): FloatArray {
         updateEyePosition()
-        val yawRad = Math.toRadians(yawDegrees.toDouble())
-        val pitchRad = Math.toRadians(pitchDegrees.toDouble())
-        val sy = sin(yawRad).toFloat()
-        val cy = cos(yawRad).toFloat()
-        val sp = sin(pitchRad).toFloat()
-        val cp = cos(pitchRad).toFloat()
-
-        // right: +X at yaw=0
-        val rx = cy
-        val ry = sy
-        val rz = 0f
-
-        // up: -Y (North) / +Z (Sky) at yaw=0
-        val ux = sy * sp
-        val uy = -cy * sp
-        val uz = cp
-
-        // back: points from target toward camera eye (+Z in OpenGL view space)
-        val bx = -sy * cp
-        val by = cy * cp
-        val bz = sp
+        val rx = rightX; val ry = rightY; val rz = rightZ
+        val ux = upX; val uy = upY; val uz = upZ
+        val bx = backX; val by = backY; val bz = backZ
 
         val m = FloatArray(16)
         m[0] = rx; m[4] = ry; m[8] = rz;  m[12] = -(rx * eyeX + ry * eyeY + rz * eyeZ)
@@ -198,6 +213,36 @@ class Rw3dCamera {
             visBoundsOut[3] = maxY + margin
         }
         return visBoundsOut
+    }
+
+    /**
+     * Writes the 4 clockwise ground-projected viewport corners `[x0,y0, x1,y1, x2,y2, x3,y3]`
+     * on `Z = 0` into [outWorldXY8] for minimap 3D frustum rendering.
+     */
+    fun viewportGroundQuad(viewportW: Float, viewportH: Float, outWorldXY8: FloatArray): Boolean {
+        if (outWorldXY8.size < 8) return false
+        val w = viewportW.coerceAtLeast(1f)
+        val h = viewportH.coerceAtLeast(1f)
+        val mvp = buildViewProjectionMatrix(w / h)
+        val inv = invert4x4(mvp) ?: return false
+        val cornersX = floatArrayOf(0f, w, w, 0f)
+        val cornersY = floatArrayOf(0f, 0f, h, h)
+        val maxSpan = distance * 3.8f + 1200f
+        for (i in 0 until 4) {
+            val ndcX = (2f * cornersX[i] / w) - 1f
+            val ndcY = 1f - (2f * cornersY[i] / h)
+            val nearP = transformPoint(inv, ndcX, ndcY, -1f)
+            val farP = transformPoint(inv, ndcX, ndcY, 1f)
+            val dz = farP[2] - nearP[2]
+            if (abs(dz) < 1e-5f) return false
+            val t = -nearP[2] / dz
+            val wx = (nearP[0] + (farP[0] - nearP[0]) * t).coerceIn(targetX - maxSpan, targetX + maxSpan)
+            val wy = (nearP[1] + (farP[1] - nearP[1]) * t).coerceIn(targetY - maxSpan, targetY + maxSpan)
+            if (!wx.isFinite() || !wy.isFinite()) return false
+            outWorldXY8[i * 2] = wx
+            outWorldXY8[i * 2 + 1] = wy
+        }
+        return true
     }
 
     /** Projects world point `(wx, wy, wz)` to NDC `(-1..1, -1..1, -1..1)`. */

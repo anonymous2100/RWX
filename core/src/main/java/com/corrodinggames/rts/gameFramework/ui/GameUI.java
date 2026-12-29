@@ -4017,20 +4017,49 @@ public final class GameUI extends Serializable {
         orderableUnit.isUnitCapturable = !zCanPlaceAtCurrentPosition;
         orderableUnit.isUnitUntargetable = z2;
         if (z) {
-            gameEngine.renderGraphicsEngine.k();
-            gameEngine.applyZoomTransform();
-            orderableUnit.drawOverlay(0.0f);
-            orderableUnit.drawUnit(0.0f);
-            orderableUnit.drawStatusBars(0.0f, false);
-            float fM = orderableUnit.getBaseEngagementRange();
-            if (fM > 30.0f) {
-                GameViewUtils.drawCircleWithAltPaint((BaseUnit) orderableUnit, fM, true, true);
+            boolean handledBy3d = false;
+            if (io.github.rwx.rw3d.Rw3dBridge.isEnabled()) {
+                float fpL = 0.0f, fpT = 0.0f, fpR = 0.0f, fpB = 0.0f;
+                boolean hasFp = false;
+                Rect fpRect = orderableUnit.getConstructionFootprint();
+                if (orderableUnit.isBuildingUnit() && fpRect != null) {
+                    float tw = gameEngine.tileMap.tileWorldSizeX;
+                    float th = gameEngine.tileMap.tileWorldSizeY;
+                    float ox = orderableUnit.getTileOffsetX() - gameEngine.tileMap.halfTileWorldSizeX;
+                    float oy = orderableUnit.getTileOffsetY() - gameEngine.tileMap.halfTileWorldSizeY;
+                    float halfPad = gameEngine.tileMap.halfTileWorldSizeX;
+                    fpL = orderableUnit.posX + fpRect.a * tw - ox - halfPad;
+                    fpT = orderableUnit.posY + fpRect.b * th - oy - halfPad;
+                    fpR = orderableUnit.posX + fpRect.c * tw - ox + halfPad;
+                    fpB = orderableUnit.posY + fpRect.d * th - oy + halfPad;
+                    hasFp = true;
+                }
+                handledBy3d = io.github.rwx.rw3d.Rw3dBridge.submitPlacementPreview(
+                    orderableUnit.getUnitType(),
+                    orderableUnit.posX,
+                    orderableUnit.posY,
+                    orderableUnit.radius,
+                    zCanPlaceAtCurrentPosition,
+                    orderableUnit.getBaseEngagementRange(),
+                    fpL, fpT, fpR, fpB, hasFp
+                );
             }
-            orderableUnit.drawRangeGuide();
-            if (!z2) {
-                orderableUnit.drawPlacementOverlay(-1);
+            if (!handledBy3d) {
+                gameEngine.renderGraphicsEngine.k();
+                gameEngine.applyZoomTransform();
+                orderableUnit.drawOverlay(0.0f);
+                orderableUnit.drawUnit(0.0f);
+                orderableUnit.drawStatusBars(0.0f, false);
+                float fM = orderableUnit.getBaseEngagementRange();
+                if (fM > 30.0f) {
+                    GameViewUtils.drawCircleWithAltPaint((BaseUnit) orderableUnit, fM, true, true);
+                }
+                orderableUnit.drawRangeGuide();
+                if (!z2) {
+                    orderableUnit.drawPlacementOverlay(-1);
+                }
+                gameEngine.renderGraphicsEngine.l();
             }
-            gameEngine.renderGraphicsEngine.l();
         }
         orderableUnit.posX = f3;
         orderableUnit.posY = f4;

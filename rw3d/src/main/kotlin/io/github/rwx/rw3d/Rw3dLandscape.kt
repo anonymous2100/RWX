@@ -1,9 +1,27 @@
 package io.github.rwx.rw3d
 
+import com.corrodinggames.rts.game.map.MapLayer
 import com.corrodinggames.rts.game.map.TileMap
+import com.corrodinggames.rts.game.map.Tileset
+import io.github.rwx.geometry.Rect
 import org.lwjgl.opengl.GL11
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
+
+class MapTextureBake(
+    val width: Int,
+    val height: Int,
+    val fieldRgb: ByteArray,
+    val overlayRgb: ByteArray,
+)
+
+private class TilesetPixels(
+    val width: Int,
+    val height: Int,
+    val argb: IntArray,
+)
 
 enum class LandscapePassMode {
     GROUND,
@@ -222,7 +240,10 @@ class TerrainGrid(
         const val FLAG_BRIDGE = 8
         const val FLAG_RESOURCE = 16
 
-        fun fromTileMap(tileMap: TileMap): TerrainGrid {
+        fun fromTileMap(tileMap: TileMap): TerrainGrid =
+            fromTileMap(tileMap, null)
+
+        internal fun fromTileMap(tileMap: TileMap, bake: MapTextureBake?): TerrainGrid {
             val tw = tileMap.tileCountX.coerceAtLeast(2)
             val th = tileMap.tileCountY.coerceAtLeast(2)
             val step = if (tw <= 160 && th <= 160) 1 else 2
@@ -231,6 +252,7 @@ class TerrainGrid(
             val cols = (tw + step - 1) / step + 1
             val rows = (th + step - 1) / step + 1
             val flags = IntArray(cols * rows)
+            val sampleRgb = if (bake != null) IntArray(cols * rows) else null
 
             for (gy in 0 until rows) {
                 val ty = (gy * step).coerceAtMost(th - 1)
@@ -244,12 +266,30 @@ class TerrainGrid(
                     if (tile.isWaterBridge) f = f or FLAG_BRIDGE
                     if (tile.isResourcePool) f = f or FLAG_RESOURCE
                     flags[gy * cols + gx] = f
+                    if (sampleRgb != null && bake != null) {
+                        val u = ((tx + 0.5f) / tw * bake.width).toInt().coerceIn(0, bake.width - 1)
+                        val vTop = ((ty + 0.5f) / th * bake.height).toInt().coerceIn(0, bake.height - 1)
+                        // Undo bottom-up Y-flip used by mapInk/overlays shaders
+                        val row = bake.height - 1 - vTop
+                        val o = (row * bake.width + u) * 3
+                        val r = bake.fieldRgb[o].toInt() and 0xFF
+                        val g = bake.fieldRgb[o + 1].toInt() and 0xFF
+                        val b = bake.fieldRgb[o + 2].toInt() and 0xFF
+                        sampleRgb[gy * cols + gx] = (r shl 16) or (g shl 8) or b
+                    }
                 }
             }
-            return fromFlags(cols, rows, dx, dy, flags)
+            return fromFlags(cols, rows, dx, dy, flags, sampleRgb)
         }
 
-        fun fromFlags(cols: Int, rows: Int, dx: Float, dy: Float, flags: IntArray): TerrainGrid {
+        fun fromFlags(
+            cols: Int,
+            rows: Int,
+            dx: Float,
+            dy: Float,
+            flags: IntArray,
+            sampleRgb: IntArray? = null,
+        ): TerrainGrid {
             val n = cols * rows
             val wetRaw = FloatArray(n)
             val heatRaw = FloatArray(n)
@@ -276,8 +316,33 @@ class TerrainGrid(
 
                     val macro = valueNoise(gx * 0.08f, gy * 0.08f, 17)
                     val detail = valueNoise(gx * 0.23f, gy * 0.23f, 53)
-                    climate[i] = (0.35f + 0.35f * macro).coerceIn(0f, 1f)
-                    cover[i] = if (isWater || isLava || isCliff) 0.1f else (0.55f + 0.35f * macro).coerceIn(0f, 1f)
+                    var cVal = 0.35f + 0.35f * macro
+                    var vVal = if (isWater || isLava || isCliff) 0.1f else 0.55f + 0.35f * macro
+                    if (sampleRgb != null && !isWater && !isLava) {
+                        val rgb = sampleRgb[i]
+                        val r = ((rgb ushr 16) and 0xFF) / 255f
+                        val g = ((rgb ushr 8) and 0xFF) / 255f
+                        val b = (rgb and 0xFF) / 255f
+                        val luma = 0.24f * r + 0.65f * g + 0.11f * b
+                        val snowHint = (luma - 0.58f) * 2.2f + (b - r) * 0.9f
+                        val desertHint = (r - b) * 1.15f + (r - g) * 0.45f
+                        val greenHint = (g - max(r, b)) * 2.5f
+                        when {
+                            snowHint > 0.32f -> cVal = 0.72f + (snowHint - 0.32f) * 0.45f
+                            desertHint > 0.22f -> cVal = 0.12f + (0.35f - desertHint).coerceAtLeast(0f) * 0.5f
+                        }
+                        if (!isCliff) {
+                            vVal = if (greenHint > 0.04f) {
+                                (0.55f + greenHint * 0.7f).coerceIn(0.45f, 0.96f)
+                            } else if (snowHint > 0.32f || desertHint > 0.22f) {
+                                (vVal * 0.25f).coerceIn(0.05f, 0.3f)
+                            } else {
+                                vVal
+                            }
+                        }
+                    }
+                    climate[i] = cVal.coerceIn(0f, 1f)
+                    cover[i] = vVal.coerceIn(0f, 1f)
 
                     zRaw[i] = when {
                         isBridge -> 0.5f
@@ -379,6 +444,10 @@ class Rw3dLandscape {
     private var chunks: List<TerrainChunk> = emptyList()
     var grid: TerrainGrid? = null
         private set
+    var mapBake: MapTextureBake? = null
+        private set
+    var mapBakeRevision: Int = 0
+        private set
 
     val hasWater: Boolean get() = grid?.hasWater == true
     val worldWidth: Float get() = grid?.worldWidth ?: 2000f
@@ -389,7 +458,10 @@ class Rw3dLandscape {
         dispose()
         cachedMapRef = tileMap
         if (tileMap != null) {
-            val built = TerrainGrid.fromTileMap(tileMap)
+            val baked = runCatching { bakeMapTextures(tileMap) }.getOrNull()
+            mapBake = baked
+            mapBakeRevision++
+            val built = TerrainGrid.fromTileMap(tileMap, baked)
             grid = built
             chunks = built.buildChunks(TerrainGrid.DEFAULT_CHUNK_TILES).map { data ->
                 TerrainChunk(
@@ -402,6 +474,9 @@ class Rw3dLandscape {
                     gpu = Rw3dGpuMesh.fromIndexed(data.positions, data.normals, data.colors, data.props, data.indices),
                 )
             }
+        } else {
+            mapBake = null
+            mapBakeRevision++
         }
     }
 
@@ -475,6 +550,103 @@ class Rw3dLandscape {
         chunks.forEach { it.gpu.dispose() }
         chunks = emptyList()
         grid = null
+        mapBake = null
         cachedMapRef = null
+    }
+
+    companion object {
+        /**
+         * Bakes RWX `groundLayer` into `fieldRgb` and composites detail/overlay layers into
+         * `overlayRgb` for `ground.frag`'s `over - raw` blend. Rows are written bottom-up so
+         * `worldY = 0` sits at `v = 1.0` matching `mapInk()` (`vec2(uv.x, 1. - uv.y)`).
+         */
+        fun bakeMapTextures(tileMap: TileMap, maxDim: Int = 1024): MapTextureBake? {
+            val tw = tileMap.tileCountX
+            val th = tileMap.tileCountY
+            val ground = tileMap.groundLayer ?: return null
+            if (tw <= 0 || th <= 0) return null
+
+            val pxPerTile = min(8, max(2, maxDim / max(tw, th)))
+            val texW = (tw * pxPerTile).coerceIn(16, maxDim)
+            val texH = (th * pxPerTile).coerceIn(16, maxDim)
+            val fieldRgb = ByteArray(texW * texH * 3)
+            val pixelCache = HashMap<Tileset, TilesetPixels?>()
+            val rect = Rect()
+            var anyReadablePixel = false
+
+            fun getPixels(ts: Tileset?): TilesetPixels? {
+                if (ts == null) return null
+                if (pixelCache.containsKey(ts)) return pixelCache[ts]
+                val tex = ts.tilesetBitmap
+                val loaded = if (tex != null && tex.m() > 0 && tex.l() > 0) {
+                    val arr = runCatching { tex.argbPixelsCopy }.getOrNull()
+                    if (arr != null && arr.size >= tex.m() * tex.l()) {
+                        TilesetPixels(tex.m(), tex.l(), arr)
+                    } else null
+                } else null
+                pixelCache[ts] = loaded
+                return loaded
+            }
+
+            fun blitLayer(layer: MapLayer, out: ByteArray, blendAlpha: Boolean) {
+                val lw = min(tw, layer.widthTiles)
+                val lh = min(th, layer.heightTiles)
+                for (ty in 0 until lh) {
+                    val dy0 = ty * texH / th
+                    val dy1 = ((ty + 1) * texH / th).coerceAtLeast(dy0 + 1).coerceAtMost(texH)
+                    for (tx in 0 until lw) {
+                        val tile = layer.getTileAt(tx, ty) ?: continue
+                        val ts = tile.tileset ?: continue
+                        val px = getPixels(ts) ?: continue
+                        ts.computeTileRect(tile.tilesetLocalIndex, rect)
+                        val srcW = (rect.c - rect.a).coerceAtLeast(1)
+                        val srcH = (rect.d - rect.b).coerceAtLeast(1)
+                        val dx0 = tx * texW / tw
+                        val dx1 = ((tx + 1) * texW / tw).coerceAtLeast(dx0 + 1).coerceAtMost(texW)
+                        val spanX = (dx1 - dx0).coerceAtLeast(1)
+                        val spanY = (dy1 - dy0).coerceAtLeast(1)
+                        anyReadablePixel = true
+
+                        for (dy in dy0 until dy1) {
+                            val sy = (rect.b + (dy - dy0) * srcH / spanY).coerceIn(0, px.height - 1)
+                            val destRow = texH - 1 - dy
+                            val rowBase = destRow * texW
+                            val srcRowBase = sy * px.width
+                            for (dx in dx0 until dx1) {
+                                val sx = (rect.a + (dx - dx0) * srcW / spanX).coerceIn(0, px.width - 1)
+                                val argb = px.argb[srcRowBase + sx]
+                                val a = (argb ushr 24) and 0xFF
+                                val o = (rowBase + dx) * 3
+                                val sr = (argb ushr 16) and 0xFF
+                                val sg = (argb ushr 8) and 0xFF
+                                val sb = argb and 0xFF
+                                if (!blendAlpha || a >= 254) {
+                                    out[o] = sr.toByte()
+                                    out[o + 1] = sg.toByte()
+                                    out[o + 2] = sb.toByte()
+                                } else if (a > 2) {
+                                    val invA = 255 - a
+                                    val dr = out[o].toInt() and 0xFF
+                                    val dg = out[o + 1].toInt() and 0xFF
+                                    val db = out[o + 2].toInt() and 0xFF
+                                    out[o] = ((sr * a + dr * invA) / 255).toByte()
+                                    out[o + 1] = ((sg * a + dg * invA) / 255).toByte()
+                                    out[o + 2] = ((sb * a + db * invA) / 255).toByte()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            blitLayer(ground, fieldRgb, blendAlpha = false)
+            if (!anyReadablePixel) return null
+
+            val overlayRgb = fieldRgb.copyOf()
+            tileMap.groundDetailsLayer?.let { blitLayer(it, overlayRgb, blendAlpha = true) }
+            tileMap.groundDetails2Layer?.let { blitLayer(it, overlayRgb, blendAlpha = true) }
+            tileMap.groundOverlayLayer?.let { blitLayer(it, overlayRgb, blendAlpha = true) }
+            return MapTextureBake(texW, texH, fieldRgb, overlayRgb)
+        }
     }
 }

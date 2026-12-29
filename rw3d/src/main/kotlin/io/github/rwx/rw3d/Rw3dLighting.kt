@@ -26,18 +26,26 @@ class Rw3dLighting {
     private var attempted = false
     var isAvailable: Boolean = false
         private set
+    val supportsInstancedFleet: Boolean
+        get() = isAvailable && fleetProgram != 0 && GL.getCapabilities().GL_ARB_draw_instanced
 
     private var groundProgram = 0
     private var seabedProgram = 0
     private var hullProgram = 0
     private var fleetProgram = 0
+    private var ghostProgram = 0
+    private var columnProgram = 0
     private var postProgram = 0
     private var activeProgram = 0
 
     private var strataTex = 0
     private var bedTex = 0
     private var noiseTex = 0
+    private var grainTex = 0
     private var fieldTex = 0
+    private var mapFieldTex = 0
+    private var mapOverlayTex = 0
+    private var uploadedMapRevision = -1
     private var blankTex = 0
     private var shadowTex = 0
     private var shadowFbo = 0
@@ -98,12 +106,21 @@ class Rw3dLighting {
             groundProgram = compileProgram("ground")
             seabedProgram = compileProgram("seabed")
             hullProgram = compileProgram("hull")
-            fleetProgram = compileProgram("fleet")
+            fleetProgram = runCatching { compileProgram("fleet") }
+                .onFailure { logger.warn("Optional fleet instanced shader unavailable: {}", it.message) }
+                .getOrDefault(0)
+            ghostProgram = runCatching { compileProgram("ghost") }
+                .onFailure { logger.warn("Optional ghost blueprint shader unavailable: {}", it.message) }
+                .getOrDefault(0)
+            columnProgram = runCatching { compileProgram("column") }
+                .onFailure { logger.warn("Optional atomic column shader unavailable: {}", it.message) }
+                .getOrDefault(0)
             postProgram = runCatching { compileProgram("post") }.getOrDefault(0)
 
             strataTex = uploadRgbaTexture(Rw3dAssetLoader.loadMaterialBytes("strata.bin"), 1024, 1024, mipmap = caps.OpenGL30)
             bedTex = uploadRgbaTexture(Rw3dAssetLoader.loadMaterialBytes("bed.bin"), 1024, 1024, mipmap = caps.OpenGL30)
             noiseTex = uploadRgbTexture(generateSurfaceNoise(NOISE_SIZE), NOISE_SIZE, NOISE_SIZE, mipmap = caps.OpenGL30)
+            grainTex = uploadRgbTexture(generateColumnGrain(GRAIN_SIZE), GRAIN_SIZE, GRAIN_SIZE, mipmap = false)
             fieldTex = uploadRgbTexture(byteArrayOf(212.toByte(), 210.toByte(), 196.toByte()), 1, 1, mipmap = false)
             blankTex = uploadRgbaTexture(byteArrayOf(0, 0, 0, 0), 1, 1, mipmap = false)
 
@@ -115,8 +132,8 @@ class Rw3dLighting {
 
             isAvailable = true
             logger.info(
-                "RW3D GLSL 1.20 lighting ready: ground={} seabed={} hull={} fleet={} post={} shadowFbo={} res={}",
-                groundProgram, seabedProgram, hullProgram, fleetProgram, postProgram, shadowFbo, activeShadowRes,
+                "RW3D GLSL 1.20 lighting ready: ground={} seabed={} hull={} fleet={} ghost={} column={} post={} shadowFbo={} res={}",
+                groundProgram, seabedProgram, hullProgram, fleetProgram, ghostProgram, columnProgram, postProgram, shadowFbo, activeShadowRes,
             )
         }.onFailure { error ->
             logger.warn("RW3D GLSL initialization failed; falling back to fixed-function shading", error)
@@ -383,6 +400,25 @@ class Rw3dLighting {
         sceneW = 0; sceneH = 0
     }
 
+    fun uploadMapTextures(bake: MapTextureBake?, revision: Int) {
+        if (!isAvailable || revision == uploadedMapRevision) return
+        if (mapFieldTex != 0) {
+            GL11.glDeleteTextures(mapFieldTex)
+            mapFieldTex = 0
+        }
+        if (mapOverlayTex != 0) {
+            GL11.glDeleteTextures(mapOverlayTex)
+            mapOverlayTex = 0
+        }
+        uploadedMapRevision = revision
+        if (bake == null) return
+
+        val mipmap = GL.getCapabilities().OpenGL30
+        mapFieldTex = uploadRgbTextureClamped(bake.fieldRgb, bake.width, bake.height, mipmap)
+        mapOverlayTex = uploadRgbTextureClamped(bake.overlayRgb, bake.width, bake.height, mipmap)
+        logger.info("RW3D uploaded baked map textures: {}x{} (rev={})", bake.width, bake.height, revision)
+    }
+
     fun beginGround(
         eyeX: Float, eyeY: Float, eyeZ: Float,
         seconds: Float,
@@ -413,17 +449,48 @@ class Rw3dLighting {
             }
             GL20.glUniform4f(loc(prog, "keelRect"), 0f, 0f, 0f, 0f)
             GL20.glUniform2f(loc(prog, "keelTexel"), 0f, 0f)
-            // Keep overlays (unit 3) equal to field (unit 0) so `over - raw == 0` and terrain stays visible
-            bindTexture(prog, "overlays", 3, fieldTex)
+            bindTexture(prog, "overlays", 3, if (mapOverlayTex != 0) mapOverlayTex else fieldTex)
             bindTexture(prog, "bedMap", 6, bedTex)
             bindTexture(prog, "keelMap", 7, blankTex)
         }
         GL13.glActiveTexture(GL13.GL_TEXTURE0)
     }
 
-    fun beginHull(eyeX: Float, eyeY: Float, eyeZ: Float, seconds: Float) {
+    fun beginHull(eyeX: Float, eyeY: Float, eyeZ: Float, seconds: Float, unitAtlasTexId: Int = 0) {
         if (!isAvailable) return
-        val prog = if (fleetProgram != 0) fleetProgram else hullProgram
+        // Always use hullProgram (scene.vert) for modelview-transformed units;
+        // fleetProgram expects uniform mat4 pose[48] + instanced draws.
+        val prog = hullProgram
+        GL20.glUseProgram(prog)
+        activeProgram = prog
+
+        lastTeamRgb = -1
+        lastPaintRgb = -1
+        lastFinishKind = Float.NaN
+        lastFinishHue = Float.NaN
+        lastFinishSoil = Float.NaN
+        lastWrecked = false
+        lastCoatAmount = -1f
+        lastCoatPulse = -1f
+
+        bindCommonUniforms(prog, eyeX, eyeY, eyeZ, seconds)
+        GL20.glUniform1f(loc(prog, "seaSurface"), 0f)
+        GL20.glUniform1f(loc(prog, "wrecked"), 0f)
+        GL20.glUniform2f(loc(prog, "shieldCoat"), 0f, 0f)
+        GL20.glUniform2f(loc(prog, "immersion"), 0f, 0f)
+        GL20.glUniform3f(loc(prog, "motorFinish"), 0.75f, 0.2f, 0.25f)
+        GL20.glUniform3f(loc(prog, "sourcePaint"), 0f, 0f, 0f)
+        GL20.glUniform1f(loc(prog, "apron"), 0f)
+        GL20.glUniform1f(loc(prog, "previewSize"), 0f)
+        GL20.glUniform1f(loc(prog, "finish"), 0f)
+        GL20.glUniform1f(loc(prog, "wire"), if (Rw3dConfig.wireframe) 1f else 0f)
+        bindTexture(prog, "unitAtlas", 3, if (unitAtlasTexId != 0) unitAtlasTexId else blankTex)
+        GL13.glActiveTexture(GL13.GL_TEXTURE0)
+    }
+
+    fun beginFleet(eyeX: Float, eyeY: Float, eyeZ: Float, seconds: Float): Boolean {
+        if (!supportsInstancedFleet) return false
+        val prog = fleetProgram
         GL20.glUseProgram(prog)
         activeProgram = prog
 
@@ -446,14 +513,57 @@ class Rw3dLighting {
         GL20.glUniform1f(loc(prog, "previewSize"), 0f)
         GL20.glUniform1f(loc(prog, "finish"), 0f)
         GL20.glUniform1f(loc(prog, "wire"), if (Rw3dConfig.wireframe) 1f else 0f)
-        if (prog == hullProgram) {
-            bindTexture(prog, "unitAtlas", 3, blankTex)
-        }
         GL13.glActiveTexture(GL13.GL_TEXTURE0)
+        return true
+    }
+
+    fun setFleetPoses(matrixBuffer: FloatBuffer, count: Int) {
+        if (!supportsInstancedFleet || activeProgram != fleetProgram || count <= 0) return
+        val safeCount = count.coerceAtMost(48)
+        matrixBuffer.position(0)
+        matrixBuffer.limit(safeCount * 16)
+        GL20.glUniformMatrix4fv(loc(fleetProgram, "pose[0]"), false, matrixBuffer)
+    }
+
+    fun beginGhost(
+        eyeX: Float, eyeY: Float, eyeZ: Float,
+        seconds: Float,
+        r: Float, g: Float, b: Float,
+        opacity: Float,
+    ): Boolean {
+        if (!isAvailable || ghostProgram == 0) return false
+        GL20.glUseProgram(ghostProgram)
+        activeProgram = ghostProgram
+        bindCommonUniforms(ghostProgram, eyeX, eyeY, eyeZ, seconds)
+        GL20.glUniform1f(loc(ghostProgram, "seaSurface"), 0f)
+        GL20.glUniform3f(loc(ghostProgram, "tint"), r, g, b)
+        GL20.glUniform1f(loc(ghostProgram, "opacity"), opacity)
+        GL13.glActiveTexture(GL13.GL_TEXTURE0)
+        return true
+    }
+
+    fun beginColumn(
+        rightX: Float, rightY: Float, rightZ: Float,
+        upX: Float, upY: Float, upZ: Float,
+        lookX: Float, lookY: Float, lookZ: Float,
+        age: Float,
+        stepSize: Float,
+    ): Boolean {
+        if (!isAvailable || columnProgram == 0 || grainTex == 0) return false
+        GL20.glUseProgram(columnProgram)
+        activeProgram = columnProgram
+        bindTexture(columnProgram, "grain", 0, grainTex)
+        GL20.glUniform3f(loc(columnProgram, "rightward"), rightX, rightY, rightZ)
+        GL20.glUniform3f(loc(columnProgram, "upward"), upX, upY, upZ)
+        GL20.glUniform3f(loc(columnProgram, "look"), lookX, lookY, lookZ)
+        GL20.glUniform1f(loc(columnProgram, "age"), age)
+        GL20.glUniform1f(loc(columnProgram, "stepSize"), stepSize)
+        GL13.glActiveTexture(GL13.GL_TEXTURE0)
+        return true
     }
 
     private fun isUnitProgramActive(): Boolean =
-        activeProgram != 0 && (activeProgram == fleetProgram || activeProgram == hullProgram)
+        activeProgram != 0 && (activeProgram == hullProgram || (fleetProgram != 0 && activeProgram == fleetProgram))
 
     fun setDynamicLights(bank: DynamicLightBank) {
         if (!isAvailable || activeProgram == 0) return
@@ -473,7 +583,7 @@ class Rw3dLighting {
     }
 
     private fun bindCommonUniforms(prog: Int, eyeX: Float, eyeY: Float, eyeZ: Float, seconds: Float) {
-        bindTexture(prog, "field", 0, fieldTex)
+        bindTexture(prog, "field", 0, if (mapFieldTex != 0) mapFieldTex else fieldTex)
         bindTexture(prog, "noiseMap", 1, noiseTex)
         bindTexture(prog, "sunDepth", 2, shadowTex)
         bindTexture(prog, "strata", 4, strataTex)
@@ -556,13 +666,18 @@ class Rw3dLighting {
         if (seabedProgram != 0) GL20.glDeleteProgram(seabedProgram)
         if (hullProgram != 0) GL20.glDeleteProgram(hullProgram)
         if (fleetProgram != 0) GL20.glDeleteProgram(fleetProgram)
+        if (ghostProgram != 0) GL20.glDeleteProgram(ghostProgram)
+        if (columnProgram != 0) GL20.glDeleteProgram(columnProgram)
         if (postProgram != 0) GL20.glDeleteProgram(postProgram)
-        groundProgram = 0; seabedProgram = 0; hullProgram = 0; fleetProgram = 0; postProgram = 0; activeProgram = 0
+        groundProgram = 0; seabedProgram = 0; hullProgram = 0; fleetProgram = 0
+        ghostProgram = 0; columnProgram = 0; postProgram = 0; activeProgram = 0
 
-        listOf(strataTex, bedTex, noiseTex, fieldTex, blankTex, shadowTex, sightTex).forEach {
+        listOf(strataTex, bedTex, noiseTex, grainTex, fieldTex, mapFieldTex, mapOverlayTex, blankTex, shadowTex, sightTex).forEach {
             if (it != 0) GL11.glDeleteTextures(it)
         }
-        strataTex = 0; bedTex = 0; noiseTex = 0; fieldTex = 0; blankTex = 0; shadowTex = 0; sightTex = 0
+        strataTex = 0; bedTex = 0; noiseTex = 0; grainTex = 0
+        fieldTex = 0; mapFieldTex = 0; mapOverlayTex = 0; uploadedMapRevision = -1
+        blankTex = 0; shadowTex = 0; sightTex = 0
         sightW = 0; sightH = 0; fogReady = false; lastFogMapRef = null; lastFogUploadMs = -1000L
         if (shadowFbo != 0) GL30.glDeleteFramebuffers(shadowFbo)
         shadowFbo = 0
@@ -649,6 +764,25 @@ class Rw3dLighting {
         return id
     }
 
+    private fun uploadRgbTextureClamped(bytes: ByteArray, w: Int, h: Int, mipmap: Boolean): Int {
+        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+        buf.put(bytes).flip()
+        val id = GL11.glGenTextures()
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1)
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB8, w, h, 0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, buf)
+        if (mipmap) {
+            GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D)
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR)
+        } else {
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
+        }
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
+        return id
+    }
+
     private fun uploadDepthFallback(): Int {
         val id = GL11.glGenTextures()
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
@@ -672,15 +806,25 @@ class Rw3dLighting {
         const val SHADOW_RES_ULTRA = 2048
         const val FOG_UPLOAD_INTERVAL_MS = 100L
         const val NOISE_SIZE = 512
+        const val GRAIN_SIZE = 256
+
+        private const val COLUMN_VERT_SRC = """#version 120
+void main(){
+    gl_TexCoord[0]=gl_MultiTexCoord0;
+    gl_Position=gl_ProjectionMatrix*(gl_ModelViewMatrix*gl_Vertex);
+}
+"""
 
         fun composeVertexSource(programName: String): String = when (programName) {
             "post" -> Rw3dAssetLoader.loadMaterialText("post.vert")
             "fleet" -> Rw3dAssetLoader.loadMaterialText("fleet.vert")
+            "column" -> COLUMN_VERT_SRC
             else -> Rw3dAssetLoader.loadMaterialText("scene.vert")
         }
 
         fun composeFragmentSource(programName: String): String = when (programName) {
             "post" -> Rw3dAssetLoader.loadMaterialText("post.frag")
+            "column" -> Rw3dAssetLoader.loadMaterialText("column.frag")
             "fleet" -> {
                 val common = Rw3dAssetLoader.loadMaterialText("common.glsl")
                     .replace("varying vec3 sourceUV;", "const vec3 sourceUV=vec3(0.);")
@@ -690,6 +834,34 @@ class Rw3dLighting {
                 val common = Rw3dAssetLoader.loadMaterialText("common.glsl")
                 "$common\n${Rw3dAssetLoader.loadMaterialText("$programName.frag")}"
             }
+        }
+
+        /**
+         * Generates a tileable 256x256 RGB grain texture where `G(x,y) == R((x+23)%size, (y+41)%size)`
+         * matching `column.frag`'s 3D value-noise lookup (`q = a.xy + a.z * vec2(23., 41.) + f.xy`).
+         */
+        fun generateColumnGrain(size: Int = GRAIN_SIZE): ByteArray {
+            val out = ByteArray(size * size * 3)
+            val baseR = ByteArray(size * size)
+            for (y in 0 until size) {
+                for (x in 0 until size) {
+                    val v = (hash01(x, y, 7919) * 255f).roundToInt().coerceIn(0, 255)
+                    baseR[y * size + x] = v.toByte()
+                }
+            }
+            for (y in 0 until size) {
+                val sy = Math.floorMod(y + 41, size)
+                for (x in 0 until size) {
+                    val sx = Math.floorMod(x + 23, size)
+                    val o = (y * size + x) * 3
+                    val r = baseR[y * size + x]
+                    val g = baseR[sy * size + sx]
+                    out[o] = r
+                    out[o + 1] = g
+                    out[o + 2] = (hash01(x, y, 104729) * 255f).roundToInt().coerceIn(0, 255).toByte()
+                }
+            }
+            return out
         }
 
         fun generateSurfaceNoise(size: Int = NOISE_SIZE): ByteArray {
