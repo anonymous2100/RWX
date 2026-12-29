@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.corrodinggames.rts.gameFramework.GameEngine
 import com.corrodinggames.rts.gameFramework.SettingsEngine
 import io.github.rwx.PlatformBridge
+import io.github.rwx.rw3d.Rw3dBridge
 import io.github.rwx.ui.data.*
 import io.github.rwx.ui.model.*
 import io.github.rwx.ui.settings.GameSettingsRepository
@@ -122,6 +123,25 @@ class SettingsViewModel(
                     SettingsModel.desktopRenderBackend.value = normalized
                     dispatch(SettingsAction.ApplyChanges)
                 }
+            }
+
+            is SettingsUiAction.SetRw3dEnabled -> {
+                SettingsModel.rw3dEnabled.value = action.enabled
+                Rw3dBridge.setEnabled(action.enabled)
+                dispatch(SettingsAction.ApplyChanges)
+            }
+
+            is SettingsUiAction.SelectRw3dQuality -> {
+                val clamped = action.quality.coerceIn(0, 2)
+                SettingsModel.rw3dQuality.value = clamped
+                Rw3dBridge.setQuality(clamped)
+                dispatch(SettingsAction.ApplyChanges)
+            }
+
+            is SettingsUiAction.SetRw3dWireframe -> {
+                SettingsModel.rw3dWireframe.value = action.wireframe
+                Rw3dBridge.setWireframe(action.wireframe)
+                dispatch(SettingsAction.ApplyChanges)
             }
 
             is SettingsUiAction.SelectStorage -> {

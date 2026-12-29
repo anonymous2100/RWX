@@ -1798,7 +1798,8 @@ public class GameLogic extends GameEngine {
                 this.renderListBuffer = var12;
             }
 
-            if (!this.shouldDrawUnitIcons()) {
+            final boolean rw3dActive = io.github.rwx.rw3d.Rw3dBridge.isEnabled();
+            if (!rw3dActive && !this.shouldDrawUnitIcons()) {
                 Collections.sort(this.renderList, GameObject.ei);
             }
 
@@ -1808,58 +1809,68 @@ public class GameLogic extends GameEngine {
             this.renderGraphicsEngine.i();
             this.renderGraphicsEngine.a(this.screenClipRect);
             this.performanceProfiler.endSection(ProfilerSection.draw_setup_clip);
-            this.performanceProfiler.beginSection(ProfilerSection.draw_setup_fill);
-            this.drawOutOfBoundsBackground(float2);
-            this.performanceProfiler.endSection(ProfilerSection.draw_setup_fill);
-            if (this.settingsEngine.renderFancyWater) {
-                GraphicsEngine rootGraphicsBackend = this.previousRenderGraphicsEngine != null
-                        ? this.previousRenderGraphicsEngine
-                        : this.renderGraphicsEngine;
-                if (this.waterTextureBackend != rootGraphicsBackend) {
-                    releaseWaterTextures();
-                    this.waterTextureBackend = rootGraphicsBackend;
-                }
-                if (this.waterCloudTexture == null) {
-                    this.waterCloudTexture = rootGraphicsBackend.a(R.drawable.water_cloud);
+            if (!rw3dActive) {
+                this.performanceProfiler.beginSection(ProfilerSection.draw_setup_fill);
+                this.drawOutOfBoundsBackground(float2);
+                this.performanceProfiler.endSection(ProfilerSection.draw_setup_fill);
+                if (this.settingsEngine.renderFancyWater) {
+                    GraphicsEngine rootGraphicsBackend = this.previousRenderGraphicsEngine != null
+                            ? this.previousRenderGraphicsEngine
+                            : this.renderGraphicsEngine;
+                    if (this.waterTextureBackend != rootGraphicsBackend) {
+                        releaseWaterTextures();
+                        this.waterTextureBackend = rootGraphicsBackend;
+                    }
+                    if (this.waterCloudTexture == null) {
+                        this.waterCloudTexture = rootGraphicsBackend.a(R.drawable.water_cloud);
+                    }
+
+                    if (this.waterLayer1Texture == null) {
+                        this.waterLayer1Texture = rootGraphicsBackend.a(R.drawable.water_layer1);
+                    }
+
+                    if (this.waterLayer2Texture == null) {
+                        this.waterLayer2Texture = rootGraphicsBackend.a(R.drawable.water_layer2);
+                    }
+
+                    this.waterRect.a(this.screenClipRect);
+                    this.waterAnimationTimer += 0.05F * float2;
+                    if (this.waterAnimationTimer > 100.0F) {
+                        this.waterAnimationTimer -= 100.0F;
+                    }
+
+                    this.renderGraphicsEngine.a(this.waterCloudTexture, this.waterRect, null, this.viewpointXInt / 6, this.viewpointYInt / 6, 1, 1);
+                    this.waterRect.a(this.viewportClipRect);
+                    this.waterRectF.a(this.viewportClipRect);
+                    this.renderGraphicsEngine.i();
+                    this.applyZoomTransform();
+                    this.renderGraphicsEngine.a(this.waterLayer2Texture, this.waterRectF, null, this.viewpointXInt + this.waterAnimationTimer, this.viewpointYInt + this.waterAnimationTimer, 0, 0);
+                    this.renderGraphicsEngine.a(this.waterLayer1Texture, this.waterRectF, null, (float) this.viewpointXInt, (float) this.viewpointYInt, 0, 0);
+                    this.renderGraphicsEngine.j();
                 }
 
-                if (this.waterLayer1Texture == null) {
-                    this.waterLayer1Texture = rootGraphicsBackend.a(R.drawable.water_layer1);
+                this.performanceProfiler.beginSection(ProfilerSection.draw_setup_drawMap);
+                if (this.tileMap != null && this.shouldUpdateFogRenderPass()) {
+                    this.tileMap.updateFogRenderPass(float2);
                 }
 
-                if (this.waterLayer2Texture == null) {
-                    this.waterLayer2Texture = rootGraphicsBackend.a(R.drawable.water_layer2);
-                }
-
-                this.waterRect.a(this.screenClipRect);
-                this.waterAnimationTimer += 0.05F * float2;
-                if (this.waterAnimationTimer > 100.0F) {
-                    this.waterAnimationTimer -= 100.0F;
-                }
-
-                this.renderGraphicsEngine.a(this.waterCloudTexture, this.waterRect, null, this.viewpointXInt / 6, this.viewpointYInt / 6, 1, 1);
-                this.waterRect.a(this.viewportClipRect);
-                this.waterRectF.a(this.viewportClipRect);
-                this.renderGraphicsEngine.i();
-                this.applyZoomTransform();
-                this.renderGraphicsEngine.a(this.waterLayer2Texture, this.waterRectF, null, this.viewpointXInt + this.waterAnimationTimer, this.viewpointYInt + this.waterAnimationTimer, 0, 0);
-                this.renderGraphicsEngine.a(this.waterLayer1Texture, this.waterRectF, null, (float) this.viewpointXInt, (float) this.viewpointYInt, 0, 0);
-                this.renderGraphicsEngine.j();
+                this.performanceProfiler.endSection(ProfilerSection.draw_setup_drawMap);
             }
-
-            this.performanceProfiler.beginSection(ProfilerSection.draw_setup_drawMap);
-            if (this.tileMap != null && this.shouldUpdateFogRenderPass()) {
-                this.tileMap.updateFogRenderPass(float2);
-            }
-
-            this.performanceProfiler.endSection(ProfilerSection.draw_setup_drawMap);
             this.applyZoomTransform();
             this.renderGraphicsEngine.a(this.viewportClipRect);
             boolean var13 = this.shouldDrawUnitIcons();
-            this.pathfindingEngine.renderDebug(float2);
+            if (!rw3dActive) {
+                this.pathfindingEngine.renderDebug(float2);
+            }
             this.performanceProfiler.endSection(ProfilerSection.draw_setup);
             GameObject[] var14 = this.renderList.getElements();
             int var15 = this.renderList.size();
+            if (io.github.rwx.rw3d.Rw3dBridge.onDrawWorld(this, var14, var15, var13, float2)) {
+                this.performanceProfiler.beginSection(ProfilerSection.draw_end);
+                this.renderGraphicsEngine.j();
+                this.performanceProfiler.endSection(ProfilerSection.draw_end);
+                return;
+            }
             this.shouldDrawHighDetailEffects = true;
             this.shouldDrawMediumDetailEffects = true;
             this.shouldDrawSmallUnitShadows = true;

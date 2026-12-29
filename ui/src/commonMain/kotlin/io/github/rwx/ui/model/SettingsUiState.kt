@@ -24,6 +24,7 @@ sealed interface SettingsItemState {
     data class UiStyle(val id: String, val label: String, val description: String, val selected: Boolean) : SettingsItemState
     data class StorageLocation(val selectedType: Int) : SettingsItemState
     data class RenderBackend(val selectedId: String) : SettingsItemState
+    data class Rw3dSettings(val enabled: Boolean, val quality: Int, val wireframe: Boolean) : SettingsItemState
 }
 
 /** Edits carry a page and stable key so queued input cannot change a newly selected page. */
@@ -40,6 +41,9 @@ sealed interface SettingsUiAction {
     data class ClearKeyBinding(val target: KeyBindingTarget) : SettingsUiAction
     data class SelectStorage(val storageType: Int) : SettingsUiAction
     data class SelectRenderBackend(val backendId: String) : SettingsUiAction
+    data class SetRw3dEnabled(val enabled: Boolean) : SettingsUiAction
+    data class SelectRw3dQuality(val quality: Int) : SettingsUiAction
+    data class SetRw3dWireframe(val wireframe: Boolean) : SettingsUiAction
     data object RequestExternalStorage : SettingsUiAction
     data object Back : SettingsUiAction
 }
@@ -58,6 +62,7 @@ fun SettingsPageContent.snapshot(): SettingsPageState = SettingsPageState(
             is SettingsPageItem.UiStyleSelector -> SettingsItemState.UiStyle(item.id, item.label, item.description, item.selected)
             is SettingsPageItem.StorageLocation -> SettingsItemState.StorageLocation(item.selectedType)
             is SettingsPageItem.RenderBackend -> SettingsItemState.RenderBackend(item.selectedId)
+            is SettingsPageItem.Rw3dSettings -> SettingsItemState.Rw3dSettings(item.enabled, item.quality, item.wireframe)
         }
     },
 )

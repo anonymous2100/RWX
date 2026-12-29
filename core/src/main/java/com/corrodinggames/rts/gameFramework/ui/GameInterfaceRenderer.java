@@ -34,6 +34,7 @@ import io.github.rwx.render.canvas.ArgbColor;
 import io.github.rwx.render.canvas.BlendColorFilter;
 import io.github.rwx.render.canvas.CanvasBlendMode;
 import io.github.rwx.render.canvas.Paint;
+import io.github.rwx.rw3d.Rw3dPortraits;
 import io.github.rwx.session.GameMenuController;
 
 import java.io.IOException;
@@ -1595,6 +1596,7 @@ public class GameInterfaceRenderer extends Serializable {
                 if (e2 == null && as != null) {
                     e2 = as.getBuildIconTexture();
                 }
+                e2 = Rw3dPortraits.filterBuildIcon(e2, as);
                 if (e2 != null) {
                     Rect rect = unitCommand.getIconRect();
                     if (rect == null) {
@@ -1628,7 +1630,9 @@ public class GameInterfaceRenderer extends Serializable {
                     if (this.selectionRectF.b(this.rectF)) {
                         this.gameEngine.renderGraphicsEngine.i();
                         this.gameEngine.renderGraphicsEngine.a(this.selectionRectF);
-                        UnitTypeEnum.drawUnit(as, float3, float2, 0.0f, 0.0f, baseUnit.team, float4, float5, false, false, unitCommand.getQueueSize(), showingNotEnoughResources);
+                        if (!Rw3dPortraits.tryDraw(as, float3, float2, float5, unitCommand.getQueueSize(), this.zoomButtonRect)) {
+                            UnitTypeEnum.drawUnit(as, float3, float2, 0.0f, 0.0f, baseUnit.team, float4, float5, false, false, unitCommand.getQueueSize(), showingNotEnoughResources);
+                        }
                         if (showingNotEnoughResources != null) {
                             final float n28 = showingNotEnoughResources.getHealthFraction();
                             final float bv = showingNotEnoughResources.getProgressBarFraction();

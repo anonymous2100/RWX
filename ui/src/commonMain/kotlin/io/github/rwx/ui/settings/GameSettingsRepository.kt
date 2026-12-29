@@ -5,6 +5,7 @@ import com.corrodinggames.rts.gameFramework.SettingsEngine
 import io.github.rwx.PREFERENCE_NAME
 import io.github.rwx.Preference
 import io.github.rwx.PreferenceStorage
+import io.github.rwx.rw3d.Rw3dBridge
 import io.github.rwx.ui.ColorSchemeId
 import io.github.rwx.ui.DEFAULT_OVERLAY_OPACITY
 import io.github.rwx.ui.model.SettingsModel
@@ -128,6 +129,13 @@ class GameSettingsRepository(
         SettingsModel.overlayOpacity.value = normalizeOverlayOpacity(prefs.getFloat(KEY_OVERLAY_OPACITY, DEFAULT_OVERLAY_OPACITY))
         SettingsModel.desktopRenderBackend.value =
             normalizeDesktopRenderBackend(prefs.getString(KEY_DESKTOP_RENDER_BACKEND, "slick") ?: "slick")
+        SettingsModel.rw3dEnabled.value = prefs.getBoolean(KEY_RW3D_ENABLED, Rw3dBridge.isEnabled())
+        SettingsModel.rw3dQuality.value = prefs.getInt(KEY_RW3D_QUALITY, Rw3dBridge.getQuality()).coerceIn(0, 2)
+        // Always boot in solid shaded mode; F7 remains a live developer wireframe toggle
+        SettingsModel.rw3dWireframe.value = false
+        Rw3dBridge.setEnabled(SettingsModel.rw3dEnabled.value)
+        Rw3dBridge.setQuality(SettingsModel.rw3dQuality.value)
+        Rw3dBridge.setWireframe(false)
 
         SettingsModel.quickRally.value = prefs.getBoolean(KEY_QUICK_RALLY, true)
         SettingsModel.doubleClickToAttackMove.value = prefs.getBoolean(KEY_DOUBLE_CLICK_TO_ATTACK_MOVE, true)
@@ -314,6 +322,9 @@ class GameSettingsRepository(
             .putBoolean(KEY_ENABLE_ANIMATIONS, SettingsModel.enableAnimations.value)
             .putFloat(KEY_OVERLAY_OPACITY, normalizeOverlayOpacity(SettingsModel.overlayOpacity.value))
             .putString(KEY_DESKTOP_RENDER_BACKEND, normalizeDesktopRenderBackend(SettingsModel.desktopRenderBackend.value))
+            .putBoolean(KEY_RW3D_ENABLED, SettingsModel.rw3dEnabled.value)
+            .putInt(KEY_RW3D_QUALITY, SettingsModel.rw3dQuality.value.coerceIn(0, 2))
+            .putBoolean(KEY_RW3D_WIREFRAME, SettingsModel.rw3dWireframe.value)
             .putBoolean(KEY_QUICK_RALLY, SettingsModel.quickRally.value)
             .putBoolean(KEY_DOUBLE_CLICK_TO_ATTACK_MOVE, SettingsModel.doubleClickToAttackMove.value)
             .putBoolean(KEY_SHOW_MAP_PINGS_ON_BATTLEFIELD, SettingsModel.showMapPingsOnBattlefield.value)
@@ -397,5 +408,8 @@ class GameSettingsRepository(
         private const val KEY_STORAGE_TYPE = "storageType"
         private const val KEY_EXTERNAL_SAF_LINK = "externalSAFLink"
         private const val KEY_DESKTOP_RENDER_BACKEND = "desktopRenderBackend"
+        private const val KEY_RW3D_ENABLED = "rw3dEnabled"
+        private const val KEY_RW3D_QUALITY = "rw3dQuality"
+        private const val KEY_RW3D_WIREFRAME = "rw3dWireframe"
     }
 }

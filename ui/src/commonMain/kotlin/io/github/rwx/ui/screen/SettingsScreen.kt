@@ -151,6 +151,12 @@ private fun SettingsItemContent(
             item = item,
             onSelect = { onAction(SettingsUiAction.SelectRenderBackend(it)) },
         )
+        is SettingsItemState.Rw3dSettings -> SettingsRw3dCard(
+            item = item,
+            onToggleEnabled = { onAction(SettingsUiAction.SetRw3dEnabled(it)) },
+            onSelectQuality = { onAction(SettingsUiAction.SelectRw3dQuality(it)) },
+            onToggleWireframe = { onAction(SettingsUiAction.SetRw3dWireframe(it)) },
+        )
     }
 }
 
@@ -252,6 +258,53 @@ private fun SettingsRenderBackend(
 }
 
 @Composable
+private fun SettingsRw3dCard(
+    item: SettingsItemState.Rw3dSettings,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectQuality: (Int) -> Unit,
+    onToggleWireframe: (Boolean) -> Unit,
+) {
+    SettingsCard {
+        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("RW3D 3D Renderer (F8)")
+                    Text(
+                        "OpenGL / Slick backend only. Middle-drag to orbit, F9 to reset camera.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(
+                    checked = item.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    modifier = Modifier.testTag("rw3d-enabled-switch"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Quality (F6):", modifier = Modifier.padding(end = Spacing.xs))
+                val labels = listOf(0 to "Fast", 1 to "Shadow", 2 to "Ultra")
+                labels.forEach { (q, label) ->
+                    FilterChip(
+                        selected = item.quality == q,
+                        onClick = { onSelectQuality(q) },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("rw3d-quality-$q"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsUiStyleDropdown(
     items: List<SettingsItemState.UiStyle>,
     onSelect: (String) -> Unit,
@@ -325,6 +378,7 @@ private val SettingsItemState.stableKey: String
         is SettingsItemState.ColorScheme -> "color-scheme:${id.value}"
         is SettingsItemState.StorageLocation -> "storage-location:$selectedType"
         is SettingsItemState.RenderBackend -> "desktop-render-backend"
+        is SettingsItemState.Rw3dSettings -> "rw3d-settings"
         is SettingsItemState.UiStyle -> "ui-style:$id"
     }
 

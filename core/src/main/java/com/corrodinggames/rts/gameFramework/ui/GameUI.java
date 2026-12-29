@@ -42,6 +42,7 @@ import io.github.rwx.render.canvas.ArgbColor;
 import io.github.rwx.render.canvas.MultiplyAddColorFilter;
 import io.github.rwx.render.canvas.Paint;
 import io.github.rwx.render.canvas.Typeface;
+import io.github.rwx.rw3d.Rw3dPortraits;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -4271,7 +4272,9 @@ public final class GameUI extends Serializable {
         }
         if (unitType != null && am != null) {
             final float float7 = 30.0f * instance.screenScale;
-            UnitTypeEnum.drawUnit(unitType, (float) this.actionTooltipBorderRect.d(), this.actionTooltipBorderRect.b + 22.0f * instance.screenScale, this.selectionBoxStartTime, 0.0f, am.team, float7, 100.0f * instance.screenScale, false, false, s.getQueueSize(), null);
+            if (!Rw3dPortraits.tryDraw(unitType, (float) this.actionTooltipBorderRect.d(), this.actionTooltipBorderRect.b + 22.0f * instance.screenScale, 100.0f * instance.screenScale, s.getQueueSize(), null)) {
+                UnitTypeEnum.drawUnit(unitType, (float) this.actionTooltipBorderRect.d(), this.actionTooltipBorderRect.b + 22.0f * instance.screenScale, this.selectionBoxStartTime, 0.0f, am.team, float7, 100.0f * instance.screenScale, false, false, s.getQueueSize(), null);
+            }
         }
         a2.draw((float) this.actionTooltipRect.d(), (float) this.actionTooltipRect.b);
         if (am != null && active != -1 && b2) {

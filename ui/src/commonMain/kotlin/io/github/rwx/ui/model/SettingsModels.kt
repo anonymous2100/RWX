@@ -51,6 +51,7 @@ sealed interface SettingsPageItem {
     data class UiStyleSelector(val id: String, val label: String, val description: String, val selected: Boolean) : SettingsPageItem
     data class StorageLocation(val selectedType: Int) : SettingsPageItem
     data class RenderBackend(val selectedId: String) : SettingsPageItem
+    data class Rw3dSettings(val enabled: Boolean, val quality: Int, val wireframe: Boolean) : SettingsPageItem
 }
 
 data class SettingsPageContent(
@@ -149,6 +150,11 @@ object SettingsModel {
 
     // Desktop render backend id ("slick" | "skia"), restart required.
     val desktopRenderBackend: MutableStateFlow<String> = MutableStateFlow("slick")
+
+    // RW3D desktop 3D renderer settings (Slick/OpenGL only)
+    val rw3dEnabled: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val rw3dQuality: MutableStateFlow<Int> = MutableStateFlow(1)
+    val rw3dWireframe: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
 }
 

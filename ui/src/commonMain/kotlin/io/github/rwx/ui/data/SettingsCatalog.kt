@@ -135,7 +135,14 @@ class SettingsCatalog {
                 items = buildList {
                     addAll(
                         if (isPcPlatform()) {
-                            listOf(SettingsPageItem.RenderBackend(normalizeDesktopRenderBackend(SettingsModel.desktopRenderBackend.value)))
+                            listOf(
+                                SettingsPageItem.RenderBackend(normalizeDesktopRenderBackend(SettingsModel.desktopRenderBackend.value)),
+                                SettingsPageItem.Rw3dSettings(
+                                    enabled = SettingsModel.rw3dEnabled.value,
+                                    quality = SettingsModel.rw3dQuality.value,
+                                    wireframe = SettingsModel.rw3dWireframe.value,
+                                ),
+                            )
                         } else {
                             emptyList()
                         }

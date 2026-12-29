@@ -21,6 +21,8 @@ import io.github.rwx.input.MultiTouchPointerState
 import io.github.rwx.logger
 import io.github.rwx.net.SessionNetworkCallbacks
 import io.github.rwx.platform.CoreGameView
+import io.github.rwx.rw3d.Rw3dBridge
+import io.github.rwx.rw3d.Rw3dRuntime
 import io.github.rwx.session.*
 import io.github.rwx.session.GameMenuController
 import kotlinx.coroutines.CompletableDeferred
@@ -272,6 +274,7 @@ class SlickGame(
         activeEngine.settingsEngine.numIncompleteLoadAttempts = 0
         activeEngine.settingsEngine.numLoadsSinceRunningGameOrNormalExit = 0
         engine = activeEngine
+        Rw3dBridge.register(Rw3dRuntime())
         pointerCursorApplied = applyPointerCursor(container)
     }
 
@@ -991,31 +994,51 @@ class SlickGame(
         }
     }
 
+    private val pointerScratch = FloatArray(2)
+
+    private fun mapPointer(rawX: Int, rawY: Int): Pair<Float, Float> {
+        val sx = rawX / gameScale
+        val sy = rawY / gameScale
+        return if (Rw3dBridge.mapPointerCoords(sx, sy, pointerScratch)) {
+            pointerScratch[0] to pointerScratch[1]
+        } else {
+            sx to sy
+        }
+    }
+
     override fun mousePressed(button: Int, x: Int, y: Int) {
+        if (Rw3dBridge.onMouseButton(button, x / gameScale, y / gameScale, true)) return
         val pointerId = pointerIdForButton(button)
         if (pointerId != -1) {
-            enqueueInputEvent(SlickInputEvent.PointerButton(x / gameScale, y / gameScale, true, pointerId))
+            val (px, py) = mapPointer(x, y)
+            enqueueInputEvent(SlickInputEvent.PointerButton(px, py, true, pointerId))
         }
         logSlickMenuInput("slickMousePressed button=$button pointerId=$pointerId xy=$x,$y ${engineTouchState()}")
     }
 
     override fun mouseReleased(button: Int, x: Int, y: Int) {
+        if (Rw3dBridge.onMouseButton(button, x / gameScale, y / gameScale, false)) return
         val pointerId = pointerIdForButton(button)
         if (pointerId != -1) {
-            enqueueInputEvent(SlickInputEvent.PointerButton(x / gameScale, y / gameScale, false, pointerId))
+            val (px, py) = mapPointer(x, y)
+            enqueueInputEvent(SlickInputEvent.PointerButton(px, py, false, pointerId))
         }
         logSlickMenuInput("slickMouseReleased button=$button pointerId=$pointerId xy=$x,$y ${engineTouchState()}")
     }
 
     override fun mouseDragged(oldx: Int, oldy: Int, newx: Int, newy: Int) {
-        enqueueInputEvent(SlickInputEvent.Motion(newx / gameScale, newy / gameScale))
+        if (Rw3dBridge.onMouseDragged(oldx / gameScale, oldy / gameScale, newx / gameScale, newy / gameScale)) return
+        val (px, py) = mapPointer(newx, newy)
+        enqueueInputEvent(SlickInputEvent.Motion(px, py))
     }
 
     override fun mouseMoved(oldx: Int, oldy: Int, newx: Int, newy: Int) {
-        enqueueInputEvent(SlickInputEvent.Motion(newx / gameScale, newy / gameScale))
+        val (px, py) = mapPointer(newx, newy)
+        enqueueInputEvent(SlickInputEvent.Motion(px, py))
     }
 
     override fun mouseWheelMoved(change: Int) {
+        if (Rw3dBridge.onMouseWheel(change)) return
         enqueueInputEvent(SlickInputEvent.Wheel(change))
     }
 
@@ -1032,6 +1055,7 @@ class SlickGame(
     }
 
     override fun keyPressed(key: Int, c: Char) {
+        if (Rw3dBridge.onKeyPressed(key)) return
         enqueueInputEvent(SlickInputEvent.Key(key, true))
     }
 
@@ -1114,6 +1138,7 @@ class SlickGame(
 
         override fun stopRender() {
             rendering = false
+            Rw3dBridge.onShutdown()
         }
     }
 

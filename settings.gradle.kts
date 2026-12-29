@@ -19,6 +19,7 @@ dependencyResolutionManagement {
 }
 
 include(":core")
+include(":rw3d")
 include(":ui")
 include(":mod-api")
 include(":builtin-mods:area-control")
