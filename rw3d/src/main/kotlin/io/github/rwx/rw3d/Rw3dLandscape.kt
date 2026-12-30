@@ -483,6 +483,16 @@ class Rw3dLandscape {
     fun elevationAt(worldX: Float, worldY: Float): Float =
         grid?.elevationAt(worldX, worldY) ?: 0f
 
+    fun hasVisibleWater(minX: Float, minY: Float, maxX: Float, maxY: Float): Boolean {
+        for (i in chunks.indices) {
+            val chunk = chunks[i]
+            if (!chunk.hasWater) continue
+            if (chunk.maxX < minX || chunk.minX > maxX || chunk.maxY < minY || chunk.minY > maxY) continue
+            return true
+        }
+        return false
+    }
+
     fun drawVisible(
         minX: Float,
         minY: Float,

@@ -17,6 +17,10 @@ object Rw3dConfig {
     @Volatile
     var unbatched: Boolean = readBoolean("rw3d.unbatched", false)
 
+    /** Opt-in LOD3 mesh simplification for distant units; defaults to false for 100% lossless quality. */
+    @Volatile
+    var allowLod3: Boolean = readBoolean("rw3d.lod3", false)
+
     fun toggleEnabled(): Boolean {
         val next = !enabled
         enabled = next

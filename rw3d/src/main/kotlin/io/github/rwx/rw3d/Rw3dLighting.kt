@@ -28,11 +28,15 @@ class Rw3dLighting {
         private set
     val supportsInstancedFleet: Boolean
         get() = isAvailable && fleetProgram != 0 && GL.getCapabilities().GL_ARB_draw_instanced
+    val supportsShadowInstancing: Boolean
+        get() = isAvailable && shadowFleetProgram != 0 && GL.getCapabilities().GL_ARB_draw_instanced
 
     private var groundProgram = 0
     private var seabedProgram = 0
     private var hullProgram = 0
+    private var solidHullProgram = 0
     private var fleetProgram = 0
+    private var shadowFleetProgram = 0
     private var ghostProgram = 0
     private var columnProgram = 0
     private var postProgram = 0
@@ -61,6 +65,7 @@ class Rw3dLighting {
     private var sightW = 0
     private var sightH = 0
     private var sightBuffer: ByteBuffer? = null
+    private var sightPrevBytes: ByteArray? = null
     private var fogReady = false
     private var fogWorldW = 1f
     private var fogWorldH = 1f
@@ -106,9 +111,19 @@ class Rw3dLighting {
             groundProgram = compileProgram("ground")
             seabedProgram = compileProgram("seabed")
             hullProgram = compileProgram("hull")
+            solidHullProgram = runCatching { compileProgram("solidHull") }
+                .onFailure { logger.warn("Optional solidHull shader unavailable: {}", it.message) }
+                .getOrDefault(0)
             fleetProgram = runCatching { compileProgram("fleet") }
                 .onFailure { logger.warn("Optional fleet instanced shader unavailable: {}", it.message) }
                 .getOrDefault(0)
+            shadowFleetProgram = if (caps.GL_ARB_draw_instanced) {
+                runCatching { compileProgram("shadowFleet") }
+                    .onFailure { logger.warn("Optional shadowFleet shader unavailable: {}", it.message) }
+                    .getOrDefault(0)
+            } else {
+                0
+            }
             ghostProgram = runCatching { compileProgram("ghost") }
                 .onFailure { logger.warn("Optional ghost blueprint shader unavailable: {}", it.message) }
                 .getOrDefault(0)
@@ -132,8 +147,8 @@ class Rw3dLighting {
 
             isAvailable = true
             logger.info(
-                "RW3D GLSL 1.20 lighting ready: ground={} seabed={} hull={} fleet={} ghost={} column={} post={} shadowFbo={} res={}",
-                groundProgram, seabedProgram, hullProgram, fleetProgram, ghostProgram, columnProgram, postProgram, shadowFbo, activeShadowRes,
+                "RW3D GLSL 1.20 lighting ready: ground={} seabed={} hull={} solidHull={} fleet={} shadowFleet={} ghost={} column={} post={} shadowFbo={} res={}",
+                groundProgram, seabedProgram, hullProgram, solidHullProgram, fleetProgram, shadowFleetProgram, ghostProgram, columnProgram, postProgram, shadowFbo, activeShadowRes,
             )
         }.onFailure { error ->
             logger.warn("RW3D GLSL initialization failed; falling back to fixed-function shading", error)
@@ -206,22 +221,35 @@ class Rw3dLighting {
         val h = fog[0]?.size ?: return
         if (h <= 0) return
 
+        val total = w * h
         val reallocate = sightTex == 0 || sightW != w || sightH != h
         var buf = sightBuffer
-        if (buf == null || buf.capacity() < w * h) {
-            buf = ByteBuffer.allocateDirect(w * h).order(ByteOrder.nativeOrder())
+        if (buf == null || buf.capacity() < total) {
+            buf = ByteBuffer.allocateDirect(total).order(ByteOrder.nativeOrder())
             sightBuffer = buf
         }
+        var prev = sightPrevBytes
+        if (prev == null || prev.size != total) {
+            prev = ByteArray(total)
+            sightPrevBytes = prev
+        }
         buf.clear()
+        var changed = reallocate
+        var idx = 0
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val raw = fog[x][y].toInt() and 0xFF
                 val lum = when {
-                    raw == 0 -> 255
-                    raw < 127 -> 115
-                    else -> 28
+                    raw == 0 -> 255.toByte()
+                    raw < 127 -> 115.toByte()
+                    else -> 28.toByte()
                 }
-                buf.put(lum.toByte())
+                if (prev[idx] != lum) {
+                    prev[idx] = lum
+                    changed = true
+                }
+                buf.put(lum)
+                idx++
             }
         }
         buf.flip()
@@ -238,7 +266,7 @@ class Rw3dLighting {
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
             GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1)
             GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_LUMINANCE8, w, h, 0, GL11.GL_LUMINANCE, GL11.GL_UNSIGNED_BYTE, buf)
-        } else {
+        } else if (changed) {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, sightTex)
             GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1)
             GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, w, h, GL11.GL_LUMINANCE, GL11.GL_UNSIGNED_BYTE, buf)
@@ -259,6 +287,7 @@ class Rw3dLighting {
         restoreVpY: Int,
         restoreVpW: Int,
         restoreVpH: Int,
+        restoreFbo: Int = 0,
         drawCasters: () -> Unit,
     ) {
         if (!isAvailable || Rw3dConfig.quality < 1) return
@@ -278,7 +307,6 @@ class Rw3dLighting {
         shadowBoundsMaxX = shadowX0 + safeSpan + 200f
         shadowBoundsMaxY = shadowY0 + safeSpan + 200f
 
-        val prevFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
         val invSpan = 2f / safeSpan
         shearMatrix[0] = invSpan; shearMatrix[1] = 0f; shearMatrix[2] = 0f; shearMatrix[3] = 0f
         shearMatrix[4] = 0f; shearMatrix[5] = invSpan; shearMatrix[6] = 0f; shearMatrix[7] = 0f
@@ -312,7 +340,7 @@ class Rw3dLighting {
             GL11.glMatrixMode(GL11.GL_PROJECTION)
             GL11.glPopMatrix()
             GL11.glColorMask(true, true, true, true)
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevFbo)
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, restoreFbo)
             GL11.glViewport(restoreVpX, restoreVpY, restoreVpW, restoreVpH)
         }
     }
@@ -458,9 +486,9 @@ class Rw3dLighting {
 
     fun beginHull(eyeX: Float, eyeY: Float, eyeZ: Float, seconds: Float, unitAtlasTexId: Int = 0) {
         if (!isAvailable) return
-        // Always use hullProgram (scene.vert) for modelview-transformed units;
-        // fleetProgram expects uniform mat4 pose[48] + instanced draws.
-        val prog = hullProgram
+        // Use solidHullProgram (sourceUV=0, no unitAtlas lookup/fwidth) for RWM3 meshes;
+        // fall back to full hullProgram only when a mod unit atlas is bound.
+        val prog = if (unitAtlasTexId == 0 && solidHullProgram != 0) solidHullProgram else hullProgram
         GL20.glUseProgram(prog)
         activeProgram = prog
 
@@ -484,8 +512,25 @@ class Rw3dLighting {
         GL20.glUniform1f(loc(prog, "previewSize"), 0f)
         GL20.glUniform1f(loc(prog, "finish"), 0f)
         GL20.glUniform1f(loc(prog, "wire"), if (Rw3dConfig.wireframe) 1f else 0f)
-        bindTexture(prog, "unitAtlas", 3, if (unitAtlasTexId != 0) unitAtlasTexId else blankTex)
+        if (prog == hullProgram) {
+            bindTexture(prog, "unitAtlas", 3, if (unitAtlasTexId != 0) unitAtlasTexId else blankTex)
+        }
         GL13.glActiveTexture(GL13.GL_TEXTURE0)
+    }
+
+    fun beginShadowFleet(): Boolean {
+        if (!supportsShadowInstancing) return false
+        GL20.glUseProgram(shadowFleetProgram)
+        activeProgram = shadowFleetProgram
+        return true
+    }
+
+    fun setShadowFleetPoses(matrixBuffer: FloatBuffer, count: Int) {
+        if (!supportsShadowInstancing || activeProgram != shadowFleetProgram || count <= 0) return
+        val safeCount = count.coerceAtMost(48)
+        matrixBuffer.position(0)
+        matrixBuffer.limit(safeCount * 16)
+        GL20.glUniformMatrix4fv(loc(shadowFleetProgram, "pose[0]"), false, matrixBuffer)
     }
 
     fun beginFleet(eyeX: Float, eyeY: Float, eyeZ: Float, seconds: Float): Boolean {
@@ -563,7 +608,11 @@ class Rw3dLighting {
     }
 
     private fun isUnitProgramActive(): Boolean =
-        activeProgram != 0 && (activeProgram == hullProgram || (fleetProgram != 0 && activeProgram == fleetProgram))
+        activeProgram != 0 && (
+            activeProgram == hullProgram ||
+                (solidHullProgram != 0 && activeProgram == solidHullProgram) ||
+                (fleetProgram != 0 && activeProgram == fleetProgram)
+            )
 
     fun setDynamicLights(bank: DynamicLightBank) {
         if (!isAvailable || activeProgram == 0) return
@@ -665,11 +714,14 @@ class Rw3dLighting {
         if (groundProgram != 0) GL20.glDeleteProgram(groundProgram)
         if (seabedProgram != 0) GL20.glDeleteProgram(seabedProgram)
         if (hullProgram != 0) GL20.glDeleteProgram(hullProgram)
+        if (solidHullProgram != 0) GL20.glDeleteProgram(solidHullProgram)
         if (fleetProgram != 0) GL20.glDeleteProgram(fleetProgram)
+        if (shadowFleetProgram != 0) GL20.glDeleteProgram(shadowFleetProgram)
         if (ghostProgram != 0) GL20.glDeleteProgram(ghostProgram)
         if (columnProgram != 0) GL20.glDeleteProgram(columnProgram)
         if (postProgram != 0) GL20.glDeleteProgram(postProgram)
-        groundProgram = 0; seabedProgram = 0; hullProgram = 0; fleetProgram = 0
+        groundProgram = 0; seabedProgram = 0; hullProgram = 0; solidHullProgram = 0
+        fleetProgram = 0; shadowFleetProgram = 0
         ghostProgram = 0; columnProgram = 0; postProgram = 0; activeProgram = 0
 
         listOf(strataTex, bedTex, noiseTex, grainTex, fieldTex, mapFieldTex, mapOverlayTex, blankTex, shadowTex, sightTex).forEach {
@@ -678,7 +730,7 @@ class Rw3dLighting {
         strataTex = 0; bedTex = 0; noiseTex = 0; grainTex = 0
         fieldTex = 0; mapFieldTex = 0; mapOverlayTex = 0; uploadedMapRevision = -1
         blankTex = 0; shadowTex = 0; sightTex = 0
-        sightW = 0; sightH = 0; fogReady = false; lastFogMapRef = null; lastFogUploadMs = -1000L
+        sightW = 0; sightH = 0; sightPrevBytes = null; fogReady = false; lastFogMapRef = null; lastFogUploadMs = -1000L
         if (shadowFbo != 0) GL30.glDeleteFramebuffers(shadowFbo)
         shadowFbo = 0
         activeShadowRes = 0
@@ -815,9 +867,22 @@ void main(){
 }
 """
 
+        private const val SHADOW_FLEET_VERT_SRC = """#version 120
+#extension GL_ARB_draw_instanced : enable
+uniform mat4 pose[48];
+void main(){
+    gl_Position=gl_ProjectionMatrix*(pose[gl_InstanceID]*gl_Vertex);
+}
+"""
+
+        private const val SHADOW_FLEET_FRAG_SRC = """#version 120
+void main(){}
+"""
+
         fun composeVertexSource(programName: String): String = when (programName) {
             "post" -> Rw3dAssetLoader.loadMaterialText("post.vert")
             "fleet" -> Rw3dAssetLoader.loadMaterialText("fleet.vert")
+            "shadowFleet" -> SHADOW_FLEET_VERT_SRC
             "column" -> COLUMN_VERT_SRC
             else -> Rw3dAssetLoader.loadMaterialText("scene.vert")
         }
@@ -825,7 +890,8 @@ void main(){
         fun composeFragmentSource(programName: String): String = when (programName) {
             "post" -> Rw3dAssetLoader.loadMaterialText("post.frag")
             "column" -> Rw3dAssetLoader.loadMaterialText("column.frag")
-            "fleet" -> {
+            "shadowFleet" -> SHADOW_FLEET_FRAG_SRC
+            "fleet", "solidHull" -> {
                 val common = Rw3dAssetLoader.loadMaterialText("common.glsl")
                     .replace("varying vec3 sourceUV;", "const vec3 sourceUV=vec3(0.);")
                 "$common\n${Rw3dAssetLoader.loadMaterialText("hull.frag")}"

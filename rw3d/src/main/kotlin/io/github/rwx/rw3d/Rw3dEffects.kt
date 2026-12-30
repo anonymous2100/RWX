@@ -88,6 +88,13 @@ object Rw3dEffects {
     private val atomicLock = Any()
     private val atomicClouds = ArrayList<AtomicCloudInstance>(MAX_ATOMIC_CLOUDS)
 
+    private const val SHIELD_LON_SEGS = 16
+    private const val SHIELD_LAT_SEGS = 6
+    private val SHIELD_LAT_SIN = FloatArray(SHIELD_LAT_SEGS + 1) { sin((it.toDouble() / SHIELD_LAT_SEGS) * (PI * 0.5)).toFloat() }
+    private val SHIELD_LAT_COS = FloatArray(SHIELD_LAT_SEGS + 1) { cos((it.toDouble() / SHIELD_LAT_SEGS) * (PI * 0.5)).toFloat() }
+    private val SHIELD_LON_SIN = FloatArray(SHIELD_LON_SEGS + 1) { sin((it.toDouble() / SHIELD_LON_SEGS) * (2.0 * PI)).toFloat() }
+    private val SHIELD_LON_COS = FloatArray(SHIELD_LON_SEGS + 1) { cos((it.toDouble() / SHIELD_LON_SEGS) * (2.0 * PI)).toFloat() }
+
     fun spawnAtomicCloud(x: Float, y: Float, z: Float, scale: Float = 165f) {
         synchronized(atomicLock) {
             if (atomicClouds.size >= MAX_ATOMIC_CLOUDS) {
@@ -207,10 +214,9 @@ object Rw3dEffects {
         eyeY: Float,
         eyeZ: Float,
         elevationAt: (Float, Float) -> Float,
+        restoreDepthMask: Boolean = true,
+        restoreBlend: Boolean = false,
     ) {
-        val prevBlend = GL11.glIsEnabled(GL11.GL_BLEND)
-        val prevDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
-
         GL11.glEnable(GL11.GL_BLEND)
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE)
         GL11.glDepthMask(false)
@@ -407,9 +413,9 @@ object Rw3dEffects {
         }
         GL11.glEnd()
 
-        GL11.glDepthMask(prevDepthMask)
+        GL11.glDepthMask(restoreDepthMask)
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA)
-        if (!prevBlend) GL11.glDisable(GL11.GL_BLEND)
+        if (!restoreBlend) GL11.glDisable(GL11.GL_BLEND)
     }
 
     /**
@@ -426,14 +432,12 @@ object Rw3dEffects {
         maxX: Float,
         maxY: Float,
         elevationAt: (Float, Float) -> Float,
+        restoreDepthMask: Boolean = true,
+        restoreBlend: Boolean = false,
     ) {
         val limit = count.coerceAtMost(renderList.size)
-        val prevBlend = GL11.glIsEnabled(GL11.GL_BLEND)
-        val prevDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
 
         var anyStarted = false
-        val lonSegs = 16
-        val latSegs = 6
         val eyeX = camera.eyeX
         val eyeY = camera.eyeY
         val eyeZ = camera.eyeZ
@@ -462,17 +466,13 @@ object Rw3dEffects {
             val domeH = r * 0.92f
             val scanZ = ((seconds * 0.85f) % 1.0f)
 
-            for (la in 0 until latSegs) {
-                val phi0 = (la.toDouble() / latSegs) * (PI * 0.5)
-                val phi1 = ((la + 1).toDouble() / latSegs) * (PI * 0.5)
-                val sp0 = sin(phi0).toFloat(); val cp0 = cos(phi0).toFloat()
-                val sp1 = sin(phi1).toFloat(); val cp1 = cos(phi1).toFloat()
+            for (la in 0 until SHIELD_LAT_SEGS) {
+                val sp0 = SHIELD_LAT_SIN[la]; val cp0 = SHIELD_LAT_COS[la]
+                val sp1 = SHIELD_LAT_SIN[la + 1]; val cp1 = SHIELD_LAT_COS[la + 1]
 
-                for (lo in 0 until lonSegs) {
-                    val th0 = (lo.toDouble() / lonSegs) * (2.0 * PI)
-                    val th1 = ((lo + 1).toDouble() / lonSegs) * (2.0 * PI)
-                    val ct0 = cos(th0).toFloat(); val st0 = sin(th0).toFloat()
-                    val ct1 = cos(th1).toFloat(); val st1 = sin(th1).toFloat()
+                for (lo in 0 until SHIELD_LON_SEGS) {
+                    val ct0 = SHIELD_LON_COS[lo]; val st0 = SHIELD_LON_SIN[lo]
+                    val ct1 = SHIELD_LON_COS[lo + 1]; val st1 = SHIELD_LON_SIN[lo + 1]
 
                     emitShieldVertex(cx, cy, cz, r, domeH, cp0 * ct0, cp0 * st0, sp0, eyeX, eyeY, eyeZ, ratio, scanZ)
                     emitShieldVertex(cx, cy, cz, r, domeH, cp0 * ct1, cp0 * st1, sp0, eyeX, eyeY, eyeZ, ratio, scanZ)
@@ -484,9 +484,9 @@ object Rw3dEffects {
 
         if (anyStarted) {
             GL11.glEnd()
-            GL11.glDepthMask(prevDepthMask)
+            GL11.glDepthMask(restoreDepthMask)
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA)
-            if (!prevBlend) GL11.glDisable(GL11.GL_BLEND)
+            if (!restoreBlend) GL11.glDisable(GL11.GL_BLEND)
         }
     }
 
@@ -495,6 +495,8 @@ object Rw3dEffects {
         camera: Rw3dCamera,
         lighting: Rw3dLighting,
         elevationAt: (Float, Float) -> Float,
+        restoreDepthMask: Boolean = true,
+        restoreBlend: Boolean = false,
     ) {
         val snapshot: List<AtomicCloudInstance> = synchronized(atomicLock) {
             if (atomicClouds.isEmpty()) return
@@ -511,8 +513,6 @@ object Rw3dEffects {
             dx * dx + dy * dy + dz * dz
         }
 
-        val prevBlend = GL11.glIsEnabled(GL11.GL_BLEND)
-        val prevDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
         GL11.glEnable(GL11.GL_BLEND)
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA)
         GL11.glDepthMask(false)
@@ -571,9 +571,9 @@ object Rw3dEffects {
             }
         }
 
-        GL11.glDepthMask(prevDepthMask)
+        GL11.glDepthMask(restoreDepthMask)
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA)
-        if (!prevBlend) GL11.glDisable(GL11.GL_BLEND)
+        if (!restoreBlend) GL11.glDisable(GL11.GL_BLEND)
     }
 
     private fun emitVolumetricBeam(

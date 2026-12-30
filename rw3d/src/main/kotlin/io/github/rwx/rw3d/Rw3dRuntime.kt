@@ -11,6 +11,7 @@ import com.corrodinggames.rts.gameFramework.effects.BuildPreview
 import org.lwjgl.opengl.GL11
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.util.IdentityHashMap
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -36,11 +37,17 @@ class Rw3dRuntime : Rw3dRendererHook {
     private val strideTracker = StrideTracker()
     private val barrelTracker = BarrelPoseTracker()
     private val fleetBatcher = Rw3dFleetBatcher()
-    private val rwm3Units = HashMap<Int, GpuRwm3Unit?>()
+    private val rwm3UnitsLod2 = HashMap<Int, GpuRwm3Unit?>()
+    private val rwm3UnitsLod3 = HashMap<Int, GpuRwm3Unit?>()
+    private val unitAssetCache = IdentityHashMap<UnitType, Array<ResolvedUnitAsset?>>()
     private val solidModelCache = HashMap<String, GpuSolidUnit>()
     private val modReliefCache = HashMap<String, GpuModReliefUnit?>()
     private val modelCache = HashMap<String, GpuUnitModel>()
     private val objExistsCache = HashMap<String, Boolean>()
+    private val frameUnits = ArrayList<FrameUnit>(256)
+    private var frameUnitCount = 0
+    private var hasVisibleShields = false
+    private var hasVisibleOverlays = false
 
     @Volatile
     private var assetsLoaded = false
@@ -71,6 +78,25 @@ class Rw3dRuntime : Rw3dRendererHook {
     private var catalog: Map<String, UnitModelSpec> = emptyMap()
     private var rwm3Catalog: Map<String, Rwm3Entry> = emptyMap()
     private var volumeBodies: Map<String, SolidBody> = emptyMap()
+
+    private class ResolvedUnitAsset(
+        val typeId: String,
+        val rwm3Entry: Rwm3Entry?,
+        val hasObjOverride: Boolean,
+    )
+
+    private class FrameUnit {
+        lateinit var unit: BaseUnit
+        lateinit var typeId: String
+        var rwm3Entry: Rwm3Entry? = null
+        var hasObjOverride: Boolean = false
+        var baseZ: Float = 0f
+        var groundZ: Float = 0f
+        var teamColor: Int = 0xFF8899AA.toInt()
+        var shieldAmt: Float = 0f
+        var inView: Boolean = false
+        var inShadow: Boolean = false
+    }
 
     private data class PlacementPreviewItem(
         val unitType: UnitType,
@@ -122,6 +148,7 @@ class Rw3dRuntime : Rw3dRendererHook {
                 catalog = Rw3dAssetLoader.loadModelsCatalog()
                 rwm3Catalog = Rw3dRwm3Loader.loadRegistry()
                 volumeBodies = Rw3dVolumes.loadAll()
+                Rw3dRwm3Loader.startBackgroundPreload(rwm3Catalog)
                 logger.info(
                     "RW3D assets loaded: {} models.txt specs, {} RWM3 full-color units, {} SOL3 fallback bodies",
                     catalog.size,
@@ -138,8 +165,16 @@ class Rw3dRuntime : Rw3dRendererHook {
     private fun flushPendingCleanup() {
         if (!pendingCleanup) return
         pendingCleanup = false
-        rwm3Units.values.forEach { it?.dispose() }
-        rwm3Units.clear()
+        rwm3UnitsLod2.values.forEach { it?.dispose() }
+        rwm3UnitsLod2.clear()
+        rwm3UnitsLod3.values.forEach { it?.dispose() }
+        rwm3UnitsLod3.clear()
+        unitAssetCache.clear()
+        Rw3dRwm3Loader.clearPreloadCache()
+        frameUnits.clear()
+        frameUnitCount = 0
+        hasVisibleShields = false
+        hasVisibleOverlays = false
         solidModelCache.values.forEach { it.dispose() }
         solidModelCache.clear()
         modReliefCache.values.forEach { it?.dispose() }
@@ -191,21 +226,48 @@ class Rw3dRuntime : Rw3dRendererHook {
         return base
     }
 
-    private fun resolveTypeId(unit: BaseUnit): String =
-        resolveTypeId(runCatching { unit.getUnitType() }.getOrNull(), runCatching { unit.getTechLevel() }.getOrDefault(1))
+    private fun resolveUnitAsset(unit: BaseUnit): ResolvedUnitAsset? {
+        val ut = runCatching { unit.getUnitType() }.getOrNull() ?: return null
+        val techLevel = runCatching { unit.getTechLevel() }.getOrDefault(1).coerceIn(1, 3)
+        val slotIdx = techLevel - 1
+        var buckets = unitAssetCache[ut]
+        if (buckets == null) {
+            buckets = arrayOfNulls(3)
+            unitAssetCache[ut] = buckets
+        }
+        buckets[slotIdx]?.let { return it }
 
-    private fun getOrUploadRwm3Unit(typeId: String): GpuRwm3Unit? {
-        if (typeId.isEmpty() || rwm3Catalog.isEmpty()) return null
-        val entry = Rw3dRwm3Loader.resolveEntry(rwm3Catalog, typeId) ?: return null
-        if (rwm3Units.containsKey(entry.meshId)) return rwm3Units[entry.meshId]
+        val typeId = resolveTypeId(ut, techLevel)
+        val hasObj = maybeLoadExternalObj(typeId)
+        val entry = if (!hasObj && typeId.isNotEmpty() && rwm3Catalog.isNotEmpty()) {
+            Rw3dRwm3Loader.resolveEntry(rwm3Catalog, typeId)
+        } else {
+            null
+        }
+        val resolved = ResolvedUnitAsset(typeId, entry, hasObj)
+        buckets[slotIdx] = resolved
+        return resolved
+    }
+
+    private fun getOrUploadRwm3Unit(entry: Rwm3Entry, useLod3: Boolean): GpuRwm3Unit? {
+        val cache = if (useLod3) rwm3UnitsLod3 else rwm3UnitsLod2
+        if (cache.containsKey(entry.meshId)) return cache[entry.meshId]
+        val lod = if (useLod3) 3 else 2
         val loaded = runCatching {
-            val data = Rw3dRwm3Loader.loadUnitMesh(entry)
+            val data = (if (!useLod3) Rw3dRwm3Loader.takePreloadedMesh(entry.meshId) else null)
+                ?: Rw3dRwm3Loader.loadUnitMesh(entry, lod = lod)
             GpuRwm3Unit(data)
         }.onFailure { error ->
-            logger.warn("Failed to load RWM3 mesh {} (id={})", entry.name, entry.meshId, error)
+            logger.warn("Failed to load RWM3 mesh {} (id={}, lod={})", entry.name, entry.meshId, lod, error)
         }.getOrNull()
-        rwm3Units[entry.meshId] = loaded
+        cache[entry.meshId] = loaded
         return loaded
+    }
+
+    private fun getOrUploadRwm3Unit(typeId: String, useLod3: Boolean = false): GpuRwm3Unit? {
+        if (typeId.isEmpty() || rwm3Catalog.isEmpty()) return null
+        val entry = Rw3dRwm3Loader.resolveEntry(rwm3Catalog, typeId) ?: return null
+        return getOrUploadRwm3Unit(entry, useLod3)
     }
 
     private fun getOrBuildFallbackModel(unit: BaseUnit, typeId: String): Pair<GpuUnitModel, UnitModelSpec?> {
@@ -383,26 +445,41 @@ class Rw3dRuntime : Rw3dRendererHook {
             val vis = camera.visibleGroundBounds(width, height, margin = 220f)
             val visMinX = vis[0]; val visMinY = vis[1]; val visMaxX = vis[2]; val visMaxY = vis[3]
 
+            val shadowEnabled = lighting.isAvailable && Rw3dConfig.quality >= 1
+            val shadowSpan = (camera.distance * 1.35f).coerceIn(800f, 3200f)
+            val shMinX = centerX - shadowSpan * 0.5f - 200f
+            val shMinY = centerY - shadowSpan * 0.5f - 200f
+            val shMaxX = centerX + shadowSpan * 0.5f + 200f
+            val shMaxY = centerY + shadowSpan * 0.5f + 200f
+
+            // Single-pass unit culling, type lookup, and ground-elevation caching
+            collectFrameUnits(
+                renderList, count,
+                visMinX, visMinY, visMaxX, visMaxY,
+                shadowEnabled, shMinX, shMinY, shMaxX, shMaxY,
+            )
+
             Rw3dEffects.collectDynamicLights(
                 lightBank, centerX, centerY, (camera.distance * 1.6f).coerceAtLeast(900f),
                 landscape::elevationAt,
             )
 
-            // 1. Directional sun shadow depth pass (1024 on tier 2, 2048 on tier 3, skipped on tier 1)
-            if (lighting.isAvailable && Rw3dConfig.quality >= 1) {
-                val shadowSpan = (camera.distance * 1.35f).coerceIn(800f, 3200f)
-                lighting.renderShadowPass(centerX, centerY, shadowSpan, vp[0], vp[1], vp[2], vp[3]) {
+            val useLod3 = shouldUseLod3(camera.distance, Rw3dConfig.quality)
+
+            // 1. Directional sun shadow depth pass (full LOD2 by default for lossless shadows + instanced shadow batching)
+            if (shadowEnabled) {
+                lighting.renderShadowPass(
+                    centerX, centerY, shadowSpan,
+                    vp[0], vp[1], vp[2], vp[3],
+                    restoreFbo = Rw3dGlStateGuard.lastDrawFbo,
+                ) {
                     GL11.glDisable(GL11.GL_CULL_FACE)
                     landscape.drawVisible(
                         lighting.shadowBoundsMinX, lighting.shadowBoundsMinY,
                         lighting.shadowBoundsMaxX, lighting.shadowBoundsMaxY,
                         LandscapePassMode.SHADOW_CLIFFS,
                     )
-                    drawUnitsRaw(
-                        renderList, count, seconds, forShadow = true,
-                        minX = lighting.shadowBoundsMinX, minY = lighting.shadowBoundsMinY,
-                        maxX = lighting.shadowBoundsMaxX, maxY = lighting.shadowBoundsMaxY,
-                    )
+                    drawFrameUnits(seconds, dtSec, forShadow = true, useLod3 = useLod3)
                 }
             }
 
@@ -439,7 +516,8 @@ class Rw3dRuntime : Rw3dRendererHook {
             GL11.glLoadIdentity()
 
             if (lighting.isAvailable) {
-                if (landscape.hasWater) {
+                // Lossless seabed culling: render whenever water is visible on ANY quality tier
+                if (landscape.hasVisibleWater(visMinX, visMinY, visMaxX, visMaxY)) {
                     lighting.beginGround(
                         camera.eyeX, camera.eyeY, camera.eyeZ,
                         seconds, landscape.worldWidth, landscape.worldHeight,
@@ -460,30 +538,39 @@ class Rw3dRuntime : Rw3dRendererHook {
                 lighting.setDynamicLights(lightBank)
                 strideTracker.beginFrame()
                 barrelTracker.beginFrame()
-                drawUnitsRaw(renderList, count, seconds, forShadow = false, visMinX, visMinY, visMaxX, visMaxY, dtSec)
+                drawFrameUnits(seconds, dtSec, forShadow = false, useLod3 = useLod3)
                 lighting.endProgram()
             } else {
                 GL11.glDisable(GL11.GL_TEXTURE_2D)
                 landscape.drawVisible(visMinX, visMinY, visMaxX, visMaxY, LandscapePassMode.GROUND)
-                drawUnitsRaw(renderList, count, seconds, forShadow = false, visMinX, visMinY, visMaxX, visMaxY)
+                drawFrameUnits(seconds, dtSec, forShadow = false, useLod3 = useLod3)
             }
 
             // 5. 3D build blueprints, Fresnel shield domes, volumetric beams, tracers, atomic clouds, billboards
             GL11.glDisable(GL11.GL_TEXTURE_2D)
             GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_FILL)
             drawBuildBlueprints(game, seconds, nowNanos)
-            Rw3dEffects.drawShieldDomes(
-                renderList, count, camera, seconds,
-                visMinX, visMinY, visMaxX, visMaxY,
-                landscape::elevationAt,
-            )
+            if (hasVisibleShields) {
+                Rw3dEffects.drawShieldDomes(
+                    renderList, count, camera, seconds,
+                    visMinX, visMinY, visMaxX, visMaxY,
+                    landscape::elevationAt,
+                    restoreDepthMask = true, restoreBlend = false,
+                )
+            }
             Rw3dEffects.drawProjectilesAndEffects(
                 visMinX, visMinY, visMaxX, visMaxY,
                 camera.eyeX, camera.eyeY, camera.eyeZ,
                 landscape::elevationAt,
+                restoreDepthMask = true, restoreBlend = false,
             )
-            Rw3dEffects.drawAtomicClouds(camera, lighting, landscape::elevationAt)
-            drawUnitOverlays(renderList, count)
+            Rw3dEffects.drawAtomicClouds(
+                camera, lighting, landscape::elevationAt,
+                restoreDepthMask = true, restoreBlend = false,
+            )
+            if (hasVisibleOverlays) {
+                drawUnitOverlays()
+            }
 
             if (usePost) {
                 lighting.endSceneTargetAndPost(fbW, fbH, camera.distance, Rw3dGlStateGuard.lastDrawFbo)
@@ -492,20 +579,89 @@ class Rw3dRuntime : Rw3dRendererHook {
         return true
     }
 
-    private fun drawUnitsRaw(
+    private fun collectFrameUnits(
         renderList: Array<GameObject>,
         count: Int,
-        seconds: Float,
-        forShadow: Boolean,
-        minX: Float,
-        minY: Float,
-        maxX: Float,
-        maxY: Float,
-        dtSec: Float = 0.016f,
+        visMinX: Float, visMinY: Float, visMaxX: Float, visMaxY: Float,
+        shadowEnabled: Boolean,
+        shMinX: Float, shMinY: Float, shMaxX: Float, shMaxY: Float,
     ) {
         val limit = count.coerceAtMost(renderList.size)
+        var n = 0
+        var anyShield = false
+        var anyOverlay = false
+        for (i in 0 until limit) {
+            val unit = renderList[i] as? BaseUnit ?: continue
+            val cullR = (unit.radius.takeIf { it > 1f } ?: 24f) + 64f
+            val px = unit.posX
+            val py = unit.posY
+            val inView = px >= visMinX - cullR && px <= visMaxX + cullR &&
+                py >= visMinY - cullR && py <= visMaxY + cullR
+            val inShadow = shadowEnabled &&
+                px >= shMinX - cullR && px <= shMaxX + cullR &&
+                py >= shMinY - cullR && py <= shMaxY + cullR
+            if (!inView && !inShadow) continue
+
+            val asset = resolveUnitAsset(unit)
+            val fu = if (n < frameUnits.size) {
+                frameUnits[n]
+            } else {
+                FrameUnit().also { frameUnits.add(it) }
+            }
+            fu.unit = unit
+            fu.typeId = asset?.typeId.orEmpty()
+            fu.rwm3Entry = asset?.rwm3Entry
+            fu.hasObjOverride = asset?.hasObjOverride == true
+            val gz = landscape.elevationAt(px, py)
+            fu.groundZ = gz
+            fu.baseZ = gz.coerceAtLeast(0f) + unit.posZ.coerceAtLeast(0f)
+            fu.teamColor = unit.team?.let { PlayerTeam.getTeamColorArgbByIndex(it.teamColorId) } ?: 0xFF8899AA.toInt()
+            val hasShield = unit.shield > 0f && unit.unitEnergyMax > 0f
+            fu.shieldAmt = if (hasShield) {
+                (unit.shield / unit.unitEnergyMax).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            fu.inView = inView
+            fu.inShadow = inShadow
+            if (inView && !unit.isDead) {
+                if (hasShield) anyShield = true
+                if (unit.isSelected ||
+                    (unit.maxHealth > 0f && unit.currentHealth < unit.maxHealth) ||
+                    (hasShield && unit.shield < unit.unitEnergyMax)
+                ) {
+                    anyOverlay = true
+                }
+            }
+            n++
+        }
+        // Sort by meshId when list is moderate so non-batched consecutive turrets/barrels/singletons reuse VBO/IBO binds
+        if (n in 2..512) {
+            for (i in 1 until n) {
+                val cur = frameUnits[i]
+                val curKey = cur.rwm3Entry?.meshId ?: Int.MAX_VALUE
+                var j = i - 1
+                while (j >= 0 && (frameUnits[j].rwm3Entry?.meshId ?: Int.MAX_VALUE) > curKey) {
+                    frameUnits[j + 1] = frameUnits[j]
+                    j--
+                }
+                frameUnits[j + 1] = cur
+            }
+        }
+        frameUnitCount = n
+        hasVisibleShields = anyShield
+        hasVisibleOverlays = anyOverlay
+    }
+
+    private fun drawFrameUnits(
+        seconds: Float,
+        dtSec: Float,
+        forShadow: Boolean,
+        useLod3: Boolean,
+    ) {
         val useHullShader = !forShadow && lighting.isAvailable
         val batchHulls = useHullShader && lighting.supportsInstancedFleet && !Rw3dConfig.unbatched && !Rw3dConfig.wireframe
+        val batchShadow = forShadow && lighting.supportsShadowInstancing && !Rw3dConfig.unbatched
         fleetBatcher.clear()
 
         if (forShadow) {
@@ -515,26 +671,42 @@ class Rw3dRuntime : Rw3dRendererHook {
         }
         var batchActive = true
         try {
-            for (i in 0 until limit) {
-                val unit = renderList[i] as? BaseUnit ?: continue
-                val cullR = (unit.radius.takeIf { it > 1f } ?: 24f) + 64f
-                if (unit.posX < minX - cullR || unit.posX > maxX + cullR ||
-                    unit.posY < minY - cullR || unit.posY > maxY + cullR
-                ) {
+            for (i in 0 until frameUnitCount) {
+                val fu = frameUnits[i]
+                if (forShadow) {
+                    if (!fu.inShadow) continue
+                } else {
+                    if (!fu.inView) continue
+                }
+
+                val unit = fu.unit
+                val typeId = fu.typeId
+                val hasObjOverride = fu.hasObjOverride
+                val rwm3Entry = fu.rwm3Entry
+                val rwm3Unit = if (rwm3Entry != null) getOrUploadRwm3Unit(rwm3Entry, useLod3) else null
+                val baseZ = fu.baseZ
+                val teamColor = fu.teamColor
+                val shieldAmt = fu.shieldAmt
+
+                if (rwm3Unit != null) {
+                    if (!batchActive) {
+                        if (forShadow) Rw3dGpuMesh.beginShadowBatch() else Rw3dGpuMesh.beginCompactBatch()
+                        batchActive = true
+                    }
+                    drawRwm3Unit(
+                        unit, rwm3Unit, baseZ, seconds, dtSec, forShadow,
+                        useHullShader = useHullShader,
+                        teamColor = teamColor, shieldAmt = shieldAmt,
+                        batchHulls = batchHulls,
+                        batchShadow = batchShadow,
+                    )
                     continue
                 }
 
-                val typeId = resolveTypeId(unit)
-                val hasObjOverride = maybeLoadExternalObj(typeId)
-                val rwm3Unit = if (!hasObjOverride) getOrUploadRwm3Unit(typeId) else null
-
-                val groundZ = landscape.elevationAt(unit.posX, unit.posY)
-                val baseZ = groundZ.coerceAtLeast(0f) + unit.posZ.coerceAtLeast(0f)
-                val teamColor = unit.team?.let { PlayerTeam.getTeamColorArgbByIndex(it.teamColorId) } ?: 0xFF8899AA.toInt()
-                val shieldAmt = if (unit.shield > 0f && unit.unitEnergyMax > 0f) {
-                    (unit.shield / unit.unitEnergyMax).coerceIn(0f, 1f)
-                } else {
-                    0f
+                // Fallback non-indexed / relief meshes manage their own client arrays
+                if (batchActive) {
+                    if (forShadow) Rw3dGpuMesh.endShadowBatch() else Rw3dGpuMesh.endCompactBatch()
+                    batchActive = false
                 }
 
                 if (useHullShader) {
@@ -547,28 +719,6 @@ class Rw3dRuntime : Rw3dRendererHook {
                         ((teamColor ushr 8) and 0xFF) / 255f,
                         (teamColor and 0xFF) / 255f,
                     )
-                }
-
-                if (rwm3Unit != null) {
-                    if (!batchActive) {
-                        if (forShadow) Rw3dGpuMesh.beginShadowBatch() else Rw3dGpuMesh.beginCompactBatch()
-                        batchActive = true
-                    }
-                    if (useHullShader) {
-                        lighting.setMotorFinish(rwm3Unit.motorKind, rwm3Unit.motorFinishY, 0.25f)
-                        lighting.setSourcePaint(rwm3Unit.finishColorRgb)
-                    }
-                    drawRwm3Unit(
-                        unit, rwm3Unit, baseZ, seconds, dtSec, forShadow,
-                        teamColor = teamColor, shieldAmt = shieldAmt, batchHulls = batchHulls,
-                    )
-                    continue
-                }
-
-                // Fallback non-indexed / relief meshes manage their own client arrays
-                if (batchActive) {
-                    if (forShadow) Rw3dGpuMesh.endShadowBatch() else Rw3dGpuMesh.endCompactBatch()
-                    batchActive = false
                 }
 
                 val solidUnit = if (!hasObjOverride) getOrUploadSolidUnit(typeId) else null
@@ -653,7 +803,13 @@ class Rw3dRuntime : Rw3dRendererHook {
                 GL11.glPopMatrix()
             }
 
-            if (batchHulls && fleetBatcher.groupCount > 0) {
+            if (forShadow && fleetBatcher.shadowGroupCount > 0) {
+                if (!batchActive) {
+                    Rw3dGpuMesh.beginShadowBatch()
+                    batchActive = true
+                }
+                fleetBatcher.flushShadow(lighting)
+            } else if (!forShadow && fleetBatcher.groupCount > 0) {
                 if (!batchActive) {
                     Rw3dGpuMesh.beginCompactBatch()
                     batchActive = true
@@ -722,9 +878,11 @@ class Rw3dRuntime : Rw3dRendererHook {
         seconds: Float,
         dtSec: Float,
         forShadow: Boolean,
+        useHullShader: Boolean,
         teamColor: Int,
         shieldAmt: Float,
         batchHulls: Boolean,
+        batchShadow: Boolean,
     ) {
         val isBuilding = rwm3Unit.entry.isStructure || unit.isBuildingUnit()
         val hullYaw = if (isBuilding) 0f else unit.direction + 90f
@@ -736,12 +894,29 @@ class Rw3dRuntime : Rw3dRendererHook {
         val legs = (unit as? CustomUnit)?.legInstances
 
         var matrixPushed = false
-        fun ensurePushed() {
+        var uniformsBound = false
+        fun ensurePushedAndBound() {
             if (!matrixPushed) {
                 GL11.glPushMatrix()
                 GL11.glTranslatef(unit.posX, unit.posY, baseZ)
                 GL11.glRotatef(hullYaw, 0f, 0f, 1f)
                 matrixPushed = true
+            }
+            if (!uniformsBound) {
+                if (useHullShader) {
+                    lighting.setTeamColor(teamColor)
+                    lighting.setWrecked(unit.isDead)
+                    lighting.setShieldCoat(shieldAmt, 0f)
+                    lighting.setMotorFinish(rwm3Unit.motorKind, rwm3Unit.motorFinishY, 0.25f)
+                    lighting.setSourcePaint(rwm3Unit.finishColorRgb)
+                } else if (!forShadow) {
+                    GL11.glColor3f(
+                        ((teamColor ushr 16) and 0xFF) / 255f,
+                        ((teamColor ushr 8) and 0xFF) / 255f,
+                        (teamColor and 0xFF) / 255f,
+                    )
+                }
+                uniformsBound = true
             }
         }
 
@@ -751,7 +926,12 @@ class Rw3dRuntime : Rw3dRendererHook {
             val part = gp.part
             when (part.kind) {
                 Rwm3PartKind.HULL -> {
-                    if (!forShadow && batchHulls) {
+                    if (forShadow && batchShadow) {
+                        fleetBatcher.enqueueShadow(
+                            rwm3Unit.entry.meshId, pIdx, gp.gpu,
+                            unit.posX, unit.posY, baseZ, hullYaw,
+                        )
+                    } else if (!forShadow && batchHulls) {
                         val key = FleetBatchKey(
                             meshId = rwm3Unit.entry.meshId,
                             partIndex = pIdx,
@@ -767,12 +947,12 @@ class Rw3dRuntime : Rw3dRendererHook {
                             unit.posX, unit.posY, baseZ, hullYaw,
                         )
                     } else {
-                        ensurePushed()
+                        ensurePushedAndBound()
                         if (forShadow) gp.gpu.drawPositionOnlyInBatch() else gp.gpu.drawInCompactBatch()
                     }
                 }
                 Rwm3PartKind.TURRET -> {
-                    ensurePushed()
+                    ensurePushedAndBound()
                     val turretYaw = resolveTurretYaw(unit, part.turretIndex) + 90f
                     val relYaw = turretYaw - hullYaw
                     GL11.glPushMatrix()
@@ -783,7 +963,7 @@ class Rw3dRuntime : Rw3dRendererHook {
                     GL11.glPopMatrix()
                 }
                 Rwm3PartKind.BARREL -> {
-                    ensurePushed()
+                    ensurePushedAndBound()
                     val turretYaw = resolveTurretYaw(unit, part.turretIndex) + 90f
                     val relYaw = turretYaw - hullYaw
                     val pose = if (!forShadow) barrelTracker.resolve(unit, part.turretIndex) else BarrelPose(0f, 0f)
@@ -805,7 +985,7 @@ class Rw3dRuntime : Rw3dRendererHook {
                     GL11.glPopMatrix()
                 }
                 Rwm3PartKind.SPINNER_Z -> {
-                    ensurePushed()
+                    ensurePushedAndBound()
                     val deg = Math.toDegrees((seconds * part.spinSpeed).toDouble()).toFloat() % 360f
                     GL11.glPushMatrix()
                     GL11.glTranslatef(part.pivotX, part.pivotY, 0f)
@@ -815,7 +995,7 @@ class Rw3dRuntime : Rw3dRendererHook {
                     GL11.glPopMatrix()
                 }
                 Rwm3PartKind.SPINNER_YZ -> {
-                    ensurePushed()
+                    ensurePushedAndBound()
                     val speed = if (part.spinSpeed > 1f) part.spinSpeed else 19f
                     val deg = Math.toDegrees((seconds * speed).toDouble()).toFloat() % 360f
                     GL11.glPushMatrix()
@@ -826,7 +1006,7 @@ class Rw3dRuntime : Rw3dRendererHook {
                     GL11.glPopMatrix()
                 }
                 Rwm3PartKind.BIPED_LEG -> {
-                    ensurePushed()
+                    ensurePushedAndBound()
                     val lt = if (!forShadow && moveBlend > 0.001f) {
                         Rw3dStride.computeBipedLeg(walkPhase, part.stridePhase, part.strideAmp, moveBlend)
                     } else {
@@ -843,7 +1023,7 @@ class Rw3dRuntime : Rw3dRendererHook {
                     GL11.glPopMatrix()
                 }
                 Rwm3PartKind.SPIDER_LEG -> {
-                    ensurePushed()
+                    ensurePushedAndBound()
                     val legInst = if (legs != null && part.legIndex in legs.indices) legs[part.legIndex] else null
                     val lt = if (!forShadow && legInst != null) {
                         Rw3dStride.computeSpiderLeg(
@@ -1047,69 +1227,91 @@ class Rw3dRuntime : Rw3dRendererHook {
         GL11.glEnd()
     }
 
-    private fun drawUnitOverlays(renderList: Array<GameObject>, count: Int) {
-        val limit = count.coerceAtMost(renderList.size)
+    private fun drawUnitOverlays() {
         val rx = camera.rightX; val ry = camera.rightY; val rz = camera.rightZ
         val ux = camera.upX; val uy = camera.upY; val uz = camera.upZ
+        val bx = camera.backX * 0.15f
+        val by = camera.backY * 0.15f
+        val bz = camera.backZ * 0.15f
 
-        for (i in 0 until limit) {
-            val unit = renderList[i] as? BaseUnit ?: continue
-            if (unit.isDead) continue
-            val radius = (unit.radius.takeIf { it > 1f } ?: 14f)
-            val groundZ = landscape.elevationAt(unit.posX, unit.posY).coerceAtLeast(0f)
-
-            if (unit.isSelected) {
-                drawGroundCircle(unit.posX, unit.posY, radius * 1.25f, groundZ + 0.8f, 0.18f, 0.96f, 0.45f, 1f, segments = 24)
+        // Pass 1: selection rings using precomputed 24-segment trig table
+        for (i in 0 until frameUnitCount) {
+            val fu = frameUnits[i]
+            if (!fu.inView) continue
+            val unit = fu.unit
+            if (unit.isDead || !unit.isSelected) continue
+            val radius = (unit.radius.takeIf { it > 1f } ?: 14f) * 1.25f
+            val gz = fu.groundZ.coerceAtLeast(0f) + 0.8f
+            GL11.glColor4f(0.18f, 0.96f, 0.45f, 1f)
+            GL11.glBegin(GL11.GL_LINE_LOOP)
+            for (s in 0 until 24) {
+                GL11.glVertex3f(unit.posX + CIRCLE_24_COS[s] * radius, unit.posY + CIRCLE_24_SIN[s] * radius, gz)
             }
+            GL11.glEnd()
+        }
+
+        // Pass 2: ALL billboard health & shield bars in a single GL_QUADS batch
+        var quadsStarted = false
+        for (i in 0 until frameUnitCount) {
+            val fu = frameUnits[i]
+            if (!fu.inView) continue
+            val unit = fu.unit
+            if (unit.isDead) continue
 
             val showHealth = unit.maxHealth > 0f && (unit.isSelected || unit.currentHealth < unit.maxHealth)
             val showShield = unit.unitEnergyMax > 0f && unit.shield > 0f && (unit.isSelected || unit.shield < unit.unitEnergyMax)
-            if (showHealth || showShield) {
-                val barW = (radius * 1.9f).coerceIn(18f, 70f)
-                val barH = 3.2f
-                val cx = unit.posX
-                val cy = unit.posY
-                val baseZ = groundZ + unit.posZ.coerceAtLeast(0f) + (radius * 1.4f).coerceIn(18f, 68f)
+            if (!showHealth && !showShield) continue
 
-                if (showHealth) {
-                    val frac = (unit.currentHealth / unit.maxHealth).coerceIn(0f, 1f)
-                    val hr: Float; val hg: Float; val hb: Float
-                    when {
-                        frac > 0.5f -> { hr = 0.22f; hg = 0.90f; hb = 0.36f }
-                        frac > 0.25f -> { hr = 0.96f; hg = 0.78f; hb = 0.18f }
-                        else -> { hr = 0.95f; hg = 0.24f; hb = 0.20f }
-                    }
-                    drawBillboardBar(cx, cy, baseZ, barW, barH, frac, rx, ry, rz, ux, uy, uz, hr, hg, hb)
-                }
-
-                if (showShield) {
-                    val sFrac = (unit.shield / unit.unitEnergyMax).coerceIn(0f, 1f)
-                    val shieldOffset = barH + 1.4f
-                    val scx = cx + ux * shieldOffset
-                    val scy = cy + uy * shieldOffset
-                    val scz = baseZ + uz * shieldOffset
-                    drawBillboardBar(scx, scy, scz, barW, barH * 0.72f, sFrac, rx, ry, rz, ux, uy, uz, 0.25f, 0.78f, 1.0f)
-                }
+            if (!quadsStarted) {
+                GL11.glBegin(GL11.GL_QUADS)
+                quadsStarted = true
             }
+
+            val radius = unit.radius.takeIf { it > 1f } ?: 14f
+            val barW = (radius * 1.9f).coerceIn(18f, 70f)
+            val barH = 3.2f
+            val cx = unit.posX
+            val cy = unit.posY
+            val baseZ = fu.baseZ + (radius * 1.4f).coerceIn(18f, 68f)
+
+            if (showHealth) {
+                val frac = (unit.currentHealth / unit.maxHealth).coerceIn(0f, 1f)
+                val hr: Float; val hg: Float; val hb: Float
+                when {
+                    frac > 0.5f -> { hr = 0.22f; hg = 0.90f; hb = 0.36f }
+                    frac > 0.25f -> { hr = 0.96f; hg = 0.78f; hb = 0.18f }
+                    else -> { hr = 0.95f; hg = 0.24f; hb = 0.20f }
+                }
+                emitBillboardBarQuads(cx, cy, baseZ, barW, barH, frac, rx, ry, rz, ux, uy, uz, bx, by, bz, hr, hg, hb)
+            }
+
+            if (showShield) {
+                val sFrac = (unit.shield / unit.unitEnergyMax).coerceIn(0f, 1f)
+                val shieldOffset = barH + 1.4f
+                emitBillboardBarQuads(
+                    cx + ux * shieldOffset, cy + uy * shieldOffset, baseZ + uz * shieldOffset,
+                    barW, barH * 0.72f, sFrac, rx, ry, rz, ux, uy, uz, bx, by, bz,
+                    0.25f, 0.78f, 1.0f,
+                )
+            }
+        }
+        if (quadsStarted) {
+            GL11.glEnd()
         }
     }
 
-    private fun drawBillboardBar(
+    private fun emitBillboardBarQuads(
         cx: Float, cy: Float, cz: Float,
         barW: Float, barH: Float, fillFrac: Float,
         rx: Float, ry: Float, rz: Float,
         ux: Float, uy: Float, uz: Float,
+        bx: Float, by: Float, bz: Float,
         r: Float, g: Float, b: Float,
     ) {
         val hw = barW * 0.5f
         val fillX = -hw + barW * fillFrac
         val pad = 0.35f
-        // Slight offset toward camera for filled strip so it avoids z-fighting the background quad
-        val bx = camera.backX * 0.15f
-        val by = camera.backY * 0.15f
-        val bz = camera.backZ * 0.15f
 
-        GL11.glBegin(GL11.GL_QUADS)
         GL11.glColor3f(0.06f, 0.08f, 0.10f)
         GL11.glVertex3f(cx - rx * hw, cy - ry * hw, cz - rz * hw)
         GL11.glVertex3f(cx + rx * hw, cy + ry * hw, cz + rz * hw)
@@ -1123,7 +1325,6 @@ class Rw3dRuntime : Rw3dRendererHook {
         GL11.glVertex3f(cx + bx + rx * fillX + ux * y0, cy + by + ry * fillX + uy * y0, cz + bz + rz * fillX + uz * y0)
         GL11.glVertex3f(cx + bx + rx * fillX + ux * y1, cy + by + ry * fillX + uy * y1, cz + bz + rz * fillX + uz * y1)
         GL11.glVertex3f(cx + bx - rx * hw + ux * y1, cy + by - ry * hw + uy * y1, cz + bz - rz * hw + uz * y1)
-        GL11.glEnd()
     }
 
     override fun onMouseButton(button: Int, x: Float, y: Float, pressed: Boolean): Boolean {
@@ -1188,10 +1389,21 @@ class Rw3dRuntime : Rw3dRendererHook {
 
     companion object {
         private val UPGRADE_SUFFIX_REGEX = Regex("t[12]$")
+        private val CIRCLE_24_COS = FloatArray(24) { cos((it.toDouble() / 24) * 2.0 * PI).toFloat() }
+        private val CIRCLE_24_SIN = FloatArray(24) { sin((it.toDouble() / 24) * 2.0 * PI).toFloat() }
         private const val SLICK_MOUSE_MIDDLE = 2
         private const val SLICK_KEY_F6 = 0x40
         private const val SLICK_KEY_F7 = 0x41
         private const val SLICK_KEY_F8 = 0x42
         private const val SLICK_KEY_F9 = 0x43
+
+        internal fun shouldUseLod3(cameraDistance: Float, quality: Int): Boolean {
+            if (!Rw3dConfig.allowLod3) return false
+            return when {
+                quality <= 0 -> cameraDistance >= 420f
+                quality == 1 -> cameraDistance >= 780f
+                else -> cameraDistance >= 1150f
+            }
+        }
     }
 }

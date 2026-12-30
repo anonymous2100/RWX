@@ -570,4 +570,78 @@ class Rw3dFoundationTest {
         assertEquals(1f, buf[15], 1e-4f)
         assertEquals(48, Rw3dFleetBatcher.MAX_INSTANCES)
     }
+
+    @Test
+    fun loadsAllVanillaLod3MeshesAndVerifiesReductionAndShaders() {
+        val registry = Rw3dRwm3Loader.loadRegistry()
+        val seenMeshIds = HashSet<Int>()
+        for (entry in registry.values) {
+            if (!seenMeshIds.add(entry.meshId)) continue
+            val data = Rw3dRwm3Loader.loadUnitMesh(entry, lod = 3)
+            assertTrue(data.parts.isNotEmpty(), "LOD3 ${entry.name} (meshId=${entry.meshId}) produced no geometry")
+            for (p in data.parts) {
+                val im = p.indexed
+                assertTrue(im.positions.all { it.isFinite() }, "LOD3 ${entry.name} has non-finite positions")
+                assertTrue(im.normals.all { it.isFinite() }, "LOD3 ${entry.name} has non-finite normals")
+                assertTrue(im.props.all { it.isFinite() }, "LOD3 ${entry.name} has non-finite props")
+                assertTrue(im.indices.all { it in 0 until im.vertexCount }, "LOD3 ${entry.name} has out-of-bounds indices")
+            }
+        }
+
+        for (key in listOf("tank", "builder", "commandcenter", "tree")) {
+            val entry = assertNotNull(Rw3dRwm3Loader.resolveEntry(registry, key))
+            val lod2Tris = Rw3dRwm3Loader.loadUnitMesh(entry, lod = 2).parts.sumOf { it.triangleCount }
+            val lod3Tris = Rw3dRwm3Loader.loadUnitMesh(entry, lod = 3).parts.sumOf { it.triangleCount }
+            assertTrue(lod3Tris < lod2Tris, "$key LOD3 tris ($lod3Tris) must be < LOD2 tris ($lod2Tris)")
+        }
+
+        // Default must stay lossless (LOD2 everywhere unless -Drw3d.lod3=true)
+        val prevAllowLod3 = Rw3dConfig.allowLod3
+        try {
+            Rw3dConfig.allowLod3 = false
+            assertTrue(!Rw3dRuntime.shouldUseLod3(2000f, 0))
+            assertTrue(!Rw3dRuntime.shouldUseLod3(2000f, 1))
+            assertTrue(!Rw3dRuntime.shouldUseLod3(2000f, 2))
+
+            Rw3dConfig.allowLod3 = true
+            assertTrue(!Rw3dRuntime.shouldUseLod3(300f, 0))
+            assertTrue(Rw3dRuntime.shouldUseLod3(450f, 0))
+            assertTrue(!Rw3dRuntime.shouldUseLod3(700f, 1))
+            assertTrue(Rw3dRuntime.shouldUseLod3(900f, 1))
+            assertTrue(!Rw3dRuntime.shouldUseLod3(1000f, 2))
+            assertTrue(Rw3dRuntime.shouldUseLod3(1300f, 2))
+        } finally {
+            Rw3dConfig.allowLod3 = prevAllowLod3
+        }
+
+        // Verify background async LOD2 preloader decodes priority meshes and frees on take
+        Rw3dRwm3Loader.clearPreloadCache()
+        try {
+            val subset = listOf("tank", "builder", "commandcenter")
+                .mapNotNull { Rw3dRwm3Loader.resolveEntry(registry, it) }
+                .associateBy { it.name }
+            Rw3dRwm3Loader.startBackgroundPreload(subset)
+            val deadline = System.currentTimeMillis() + 10_000L
+            for (entry in subset.values) {
+                var loaded: Rwm3UnitData? = null
+                while (loaded == null && System.currentTimeMillis() < deadline) {
+                    loaded = Rw3dRwm3Loader.takePreloadedMesh(entry.meshId)
+                    if (loaded == null) Thread.sleep(20)
+                }
+                assertNotNull(loaded, "Preloader must decode ${entry.name}")
+                assertTrue(loaded.parts.isNotEmpty())
+                assertTrue(Rw3dRwm3Loader.takePreloadedMesh(entry.meshId) == null, "takePreloadedMesh must free cache slot")
+            }
+        } finally {
+            Rw3dRwm3Loader.clearPreloadCache()
+        }
+
+        // Verify solidHull and shadowFleet shaders compose cleanly
+        val solidFrag = Rw3dLighting.composeFragmentSource("solidHull")
+        assertTrue(solidFrag.contains("const vec3 sourceUV=vec3(0.);"), "solidHull must strip sourceUV")
+        val shVert = Rw3dLighting.composeVertexSource("shadowFleet")
+        val shFrag = Rw3dLighting.composeFragmentSource("shadowFleet")
+        assertTrue(shVert.contains("GL_ARB_draw_instanced") && shVert.contains("pose[gl_InstanceID]"))
+        assertTrue(shFrag.contains("void main()"))
+    }
 }

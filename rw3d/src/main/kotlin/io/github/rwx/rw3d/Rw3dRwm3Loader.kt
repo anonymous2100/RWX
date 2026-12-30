@@ -1,6 +1,8 @@
 package io.github.rwx.rw3d
 
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -193,8 +195,62 @@ object Rw3dRwm3Loader {
         return null
     }
 
-    fun loadUnitMesh(entry: Rwm3Entry): Rwm3UnitData {
-        val bytes = Rw3dAssetLoader.openResource("units/${entry.meshId}-2.bin").use { it.readBytes() }
+    private val preloadCache = ConcurrentHashMap<Int, Rwm3UnitData>()
+    private val preloadStarted = AtomicBoolean(false)
+
+    private val PRELOAD_PRIORITY_KEYS = listOf(
+        "c_tank", "builder", "commandcenter",
+        "extractort1", "extractort2", "extractort3",
+        "landfactory", "airfactory", "seafactory", "mechfactory",
+        "c_turret_t1", "c_turret_t2_gun", "c_turret_t3_gun", "c_antiairturret",
+        "hovertank", "heavytank", "c_artillery", "c_helicopter", "gunship", "battleship",
+        "crystalresource", "crystal_mid", "tree",
+    )
+
+    /**
+     * Lossless background pre-decoder: parses full-detail LOD2 unit meshes on a low-priority
+     * daemon thread so newly spawned units upload to GPU without causing frame hitches.
+     */
+    fun startBackgroundPreload(catalog: Map<String, Rwm3Entry>) {
+        if (catalog.isEmpty() || !preloadStarted.compareAndSet(false, true)) return
+        val ordered = LinkedHashMap<Int, Rwm3Entry>()
+        for (key in PRELOAD_PRIORITY_KEYS) {
+            catalog[key]?.let { ordered.putIfAbsent(it.meshId, it) }
+        }
+        for (entry in catalog.values) {
+            ordered.putIfAbsent(entry.meshId, entry)
+        }
+        val thread = Thread({
+            for (entry in ordered.values) {
+                if (Thread.currentThread().isInterrupted) break
+                if (preloadCache.containsKey(entry.meshId)) continue
+                runCatching {
+                    preloadCache.putIfAbsent(entry.meshId, loadUnitMesh(entry, lod = 2))
+                }
+            }
+        }, "rw3d-mesh-preloader")
+        thread.isDaemon = true
+        thread.priority = Thread.MIN_PRIORITY
+        thread.start()
+    }
+
+    /** Retrieves and removes a pre-decoded LOD2 mesh so CPU memory is freed after GPU upload. */
+    fun takePreloadedMesh(meshId: Int): Rwm3UnitData? = preloadCache.remove(meshId)
+
+    /** Clears any remaining pre-decoded meshes and allows restarting preload after shutdown. */
+    fun clearPreloadCache() {
+        preloadCache.clear()
+        preloadStarted.set(false)
+    }
+
+    fun loadUnitMesh(entry: Rwm3Entry, lod: Int = 2): Rwm3UnitData {
+        val primary = "units/${entry.meshId}-$lod.bin"
+        val resPath = if (lod != 2 && Rw3dRwm3Loader::class.java.getResource("/rw3d/$primary") == null) {
+            "units/${entry.meshId}-2.bin"
+        } else {
+            primary
+        }
+        val bytes = Rw3dAssetLoader.openResource(resPath).use { it.readBytes() }
         val decoded = decodeRwm3(bytes)
         return buildUnitData(entry, decoded)
     }

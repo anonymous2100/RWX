@@ -14,8 +14,6 @@ import org.lwjgl.opengl.GL30
  */
 object Rw3dGlStateGuard {
     private val viewportBuf = BufferUtils.createIntBuffer(4)
-    private val polygonModeBuf = BufferUtils.createIntBuffer(2)
-    private val clearColorBuf = BufferUtils.createFloatBuffer(4)
 
     /** Physical framebuffer viewport `[x, y, w, h]` captured at the start of [withIsolatedState]. */
     val lastViewport: IntArray = IntArray(4)
@@ -26,8 +24,6 @@ object Rw3dGlStateGuard {
 
     fun withIsolatedState(block: () -> Unit) {
         viewportBuf.clear()
-        polygonModeBuf.clear()
-        clearColorBuf.clear()
 
         val prevProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)
         val prevActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE)
@@ -48,8 +44,6 @@ object Rw3dGlStateGuard {
         val prevScissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)
 
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewportBuf)
-        GL11.glGetIntegerv(GL11.GL_POLYGON_MODE, polygonModeBuf)
-        GL11.glGetFloatv(GL11.GL_COLOR_CLEAR_VALUE, clearColorBuf)
 
         lastViewport[0] = viewportBuf.get(0)
         lastViewport[1] = viewportBuf.get(1)
@@ -72,8 +66,8 @@ object Rw3dGlStateGuard {
             GL11.glMatrixMode(prevMatrixMode)
 
             GL11.glViewport(lastViewport[0], lastViewport[1], lastViewport[2], lastViewport[3])
-            GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, polygonModeBuf.get(0))
-            GL11.glClearColor(clearColorBuf.get(0), clearColorBuf.get(1), clearColorBuf.get(2), clearColorBuf.get(3))
+            GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_FILL)
+            GL11.glClearColor(0f, 0f, 0f, 1f)
 
             GL11.glDepthFunc(prevDepthFunc)
             GL11.glDepthMask(prevDepthMask)

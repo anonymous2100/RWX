@@ -1,6 +1,7 @@
 package io.github.rwx.rw3d
 
 import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL20
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -18,30 +19,85 @@ data class FleetBatchKey(
     val shieldBucket: Int,
 )
 
-private class FleetBatchGroup(
-    val key: FleetBatchKey,
-    val gpu: Rw3dGpuMesh,
-    val motorKind: Float,
-    val motorFinishY: Float,
-    val shieldAmt: Float,
-) {
-    val transforms = ArrayList<FleetInstance>(8)
+private class TransformBuffer(initialCapacity: Int = 8) {
+    var data = FloatArray(initialCapacity * 4)
+    var count = 0
+
+    fun clear() {
+        count = 0
+    }
+
+    fun add(tx: Float, ty: Float, tz: Float, yawDeg: Float) {
+        val needed = (count + 1) * 4
+        if (needed > data.size) {
+            data = data.copyOf(maxOf(needed, data.size * 2))
+        }
+        val o = count * 4
+        data[o] = tx
+        data[o + 1] = ty
+        data[o + 2] = tz
+        data[o + 3] = yawDeg
+        count++
+    }
 }
 
-class FleetInstance(
-    val tx: Float,
-    val ty: Float,
-    val tz: Float,
-    val yawDeg: Float,
-)
+private class FleetBatchGroup {
+    var key: FleetBatchKey? = null
+    var gpu: Rw3dGpuMesh? = null
+    var motorKind: Float = 0f
+    var motorFinishY: Float = 0f
+    var shieldAmt: Float = 0f
+    val transforms = TransformBuffer(8)
+
+    fun reset(
+        key: FleetBatchKey,
+        gpu: Rw3dGpuMesh,
+        motorKind: Float,
+        motorFinishY: Float,
+        shieldAmt: Float,
+    ) {
+        this.key = key
+        this.gpu = gpu
+        this.motorKind = motorKind
+        this.motorFinishY = motorFinishY
+        this.shieldAmt = shieldAmt
+        this.transforms.clear()
+    }
+
+    fun release() {
+        this.key = null
+        this.gpu = null
+        this.transforms.clear()
+    }
+}
+
+private class ShadowBatchGroup {
+    var gpu: Rw3dGpuMesh? = null
+    val transforms = TransformBuffer(16)
+
+    fun reset(gpu: Rw3dGpuMesh) {
+        this.gpu = gpu
+        this.transforms.clear()
+    }
+
+    fun release() {
+        this.gpu = null
+        this.transforms.clear()
+    }
+}
 
 /**
- * Collects identical static `RWM3` hull instances and emits them in batches of up to 48
- * via `fleet.vert` (`uniform mat4 pose[48]`) and `GL_ARB_draw_instanced`.
- * Singletons (`count == 1`) draw cleanly via `hullProgram` to avoid extra shader switches.
+ * Zero-allocation pooled instancing batcher emitting identical static `RWM3` hull instances
+ * in batches of up to 48 via `fleet.vert` (main pass) and `shadowFleet` (depth-only shadow pass).
+ * Singletons (`count == 1`) draw via `solidHullProgram` / fixed-function shadow pass.
  */
 class Rw3dFleetBatcher {
     private val groups = LinkedHashMap<FleetBatchKey, FleetBatchGroup>()
+    private val groupPool = ArrayList<FleetBatchGroup>()
+
+    private val shadowGroups = LinkedHashMap<Long, ShadowBatchGroup>()
+    private val shadowGroupPool = ArrayList<ShadowBatchGroup>()
+
     private val matrixScratch = FloatArray(MAX_INSTANCES * 16)
     private val matrixBuf: FloatBuffer =
         ByteBuffer.allocateDirect(MAX_INSTANCES * 16 * 4)
@@ -49,9 +105,27 @@ class Rw3dFleetBatcher {
             .asFloatBuffer()
 
     val groupCount: Int get() = groups.size
+    val shadowGroupCount: Int get() = shadowGroups.size
 
     fun clear() {
-        groups.clear()
+        if (groups.isNotEmpty()) {
+            for (g in groups.values) {
+                g.release()
+                groupPool.add(g)
+            }
+            groups.clear()
+        }
+        clearShadow()
+    }
+
+    fun clearShadow() {
+        if (shadowGroups.isNotEmpty()) {
+            for (g in shadowGroups.values) {
+                g.release()
+                shadowGroupPool.add(g)
+            }
+            shadowGroups.clear()
+        }
     }
 
     fun enqueue(
@@ -65,16 +139,36 @@ class Rw3dFleetBatcher {
         tz: Float,
         yawDeg: Float,
     ) {
-        val group = groups.getOrPut(key) {
-            FleetBatchGroup(key, gpu, motorKind, motorFinishY, shieldAmt)
+        var group = groups[key]
+        if (group == null) {
+            group = if (groupPool.isNotEmpty()) groupPool.removeAt(groupPool.lastIndex) else FleetBatchGroup()
+            group.reset(key, gpu, motorKind, motorFinishY, shieldAmt)
+            groups[key] = group
         }
-        group.transforms.add(FleetInstance(tx, ty, tz, yawDeg))
+        group.transforms.add(tx, ty, tz, yawDeg)
+    }
+
+    fun enqueueShadow(
+        meshId: Int,
+        partIndex: Int,
+        gpu: Rw3dGpuMesh,
+        tx: Float,
+        ty: Float,
+        tz: Float,
+        yawDeg: Float,
+    ) {
+        val shadowKey = (meshId.toLong() shl 16) or (partIndex.toLong() and 0xFFFFL)
+        var group = shadowGroups[shadowKey]
+        if (group == null) {
+            group = if (shadowGroupPool.isNotEmpty()) shadowGroupPool.removeAt(shadowGroupPool.lastIndex) else ShadowBatchGroup()
+            group.reset(gpu)
+            shadowGroups[shadowKey] = group
+        }
+        group.transforms.add(tx, ty, tz, yawDeg)
     }
 
     /**
-     * Emits all queued groups inside an active `Rw3dGpuMesh.beginCompactBatch()` block.
-     * Uses `fleetProgram` for groups with >= 2 instances when supported and enabled,
-     * falling back to `hullProgram` for singletons or when instancing is unavailable/disabled.
+     * Emits all queued main-pass groups inside an active `Rw3dGpuMesh.beginCompactBatch()` block.
      */
     fun flush(
         lighting: Rw3dLighting,
@@ -93,63 +187,131 @@ class Rw3dFleetBatcher {
         // Pass 1: instanced groups (>= 2 instances)
         if (allowInstancing) {
             for (group in groups.values) {
-                val list = group.transforms
-                if (list.size < 2) continue
+                val tb = group.transforms
+                if (tb.count < 2) continue
+                val key = group.key ?: continue
+                val gpu = group.gpu ?: continue
                 if (!instancedBound) {
                     if (!lighting.beginFleet(eyeX, eyeY, eyeZ, seconds)) break
                     lighting.setDynamicLights(lightBank)
                     instancedBound = true
                     hullBound = false
                 }
-                lighting.setTeamColor(group.key.teamRgb)
-                lighting.setSourcePaint(group.key.finishRgb)
+                lighting.setTeamColor(key.teamRgb)
+                lighting.setSourcePaint(key.finishRgb)
                 lighting.setMotorFinish(group.motorKind, group.motorFinishY, 0.25f)
-                lighting.setWrecked(group.key.wrecked)
+                lighting.setWrecked(key.wrecked)
                 lighting.setShieldCoat(group.shieldAmt, 0f)
 
                 var start = 0
-                while (start < list.size) {
-                    val count = (list.size - start).coerceAtMost(MAX_INSTANCES)
-                    for (i in 0 until count) {
-                        val inst = list[start + i]
-                        writeModelMatrix(matrixScratch, i * 16, inst.tx, inst.ty, inst.tz, inst.yawDeg)
+                val td = tb.data
+                while (start < tb.count) {
+                    val batchCount = (tb.count - start).coerceAtMost(MAX_INSTANCES)
+                    for (i in 0 until batchCount) {
+                        val o = (start + i) * 4
+                        writeModelMatrix(matrixScratch, i * 16, td[o], td[o + 1], td[o + 2], td[o + 3])
                     }
                     matrixBuf.clear()
-                    matrixBuf.put(matrixScratch, 0, count * 16)
+                    matrixBuf.put(matrixScratch, 0, batchCount * 16)
                     matrixBuf.flip()
-                    lighting.setFleetPoses(matrixBuf, count)
-                    group.gpu.drawInstancedInCompactBatch(count)
-                    start += count
+                    lighting.setFleetPoses(matrixBuf, batchCount)
+                    gpu.drawInstancedInCompactBatch(batchCount)
+                    start += batchCount
                 }
             }
         }
 
         // Pass 2: singletons (or all groups if instancing is disabled/unsupported)
         for (group in groups.values) {
-            val list = group.transforms
-            if (allowInstancing && list.size >= 2) continue
+            val tb = group.transforms
+            if (allowInstancing && tb.count >= 2) continue
+            val key = group.key ?: continue
+            val gpu = group.gpu ?: continue
             if (!hullBound) {
                 lighting.beginHull(eyeX, eyeY, eyeZ, seconds, unitAtlasTexId = 0)
                 lighting.setDynamicLights(lightBank)
                 hullBound = true
                 instancedBound = false
             }
-            lighting.setTeamColor(group.key.teamRgb)
-            lighting.setSourcePaint(group.key.finishRgb)
+            lighting.setTeamColor(key.teamRgb)
+            lighting.setSourcePaint(key.finishRgb)
             lighting.setMotorFinish(group.motorKind, group.motorFinishY, 0.25f)
-            lighting.setWrecked(group.key.wrecked)
+            lighting.setWrecked(key.wrecked)
             lighting.setShieldCoat(group.shieldAmt, 0f)
-            for (i in 0 until list.size) {
-                val inst = list[i]
+            val td = tb.data
+            for (i in 0 until tb.count) {
+                val o = i * 4
                 GL11.glPushMatrix()
-                GL11.glTranslatef(inst.tx, inst.ty, inst.tz)
-                GL11.glRotatef(inst.yawDeg, 0f, 0f, 1f)
-                group.gpu.drawInCompactBatch()
+                GL11.glTranslatef(td[o], td[o + 1], td[o + 2])
+                GL11.glRotatef(td[o + 3], 0f, 0f, 1f)
+                gpu.drawInCompactBatch()
                 GL11.glPopMatrix()
             }
         }
 
+        for (g in groups.values) {
+            g.release()
+            groupPool.add(g)
+        }
         groups.clear()
+    }
+
+    /**
+     * Emits all queued shadow-pass hull groups inside an active `Rw3dGpuMesh.beginShadowBatch()` block.
+     * Always leaves `GL20.glUseProgram(0)` bound before returning.
+     */
+    fun flushShadow(lighting: Rw3dLighting) {
+        if (shadowGroups.isEmpty()) return
+        val allowInstancing = lighting.supportsShadowInstancing && !Rw3dConfig.unbatched
+        var instancedBound = false
+
+        if (allowInstancing) {
+            for (group in shadowGroups.values) {
+                val tb = group.transforms
+                if (tb.count < 2) continue
+                val gpu = group.gpu ?: continue
+                if (!instancedBound) {
+                    if (!lighting.beginShadowFleet()) break
+                    instancedBound = true
+                }
+                var start = 0
+                val td = tb.data
+                while (start < tb.count) {
+                    val batchCount = (tb.count - start).coerceAtMost(MAX_INSTANCES)
+                    for (i in 0 until batchCount) {
+                        val o = (start + i) * 4
+                        writeModelMatrix(matrixScratch, i * 16, td[o], td[o + 1], td[o + 2], td[o + 3])
+                    }
+                    matrixBuf.clear()
+                    matrixBuf.put(matrixScratch, 0, batchCount * 16)
+                    matrixBuf.flip()
+                    lighting.setShadowFleetPoses(matrixBuf, batchCount)
+                    gpu.drawInstancedPositionOnlyInBatch(batchCount)
+                    start += batchCount
+                }
+            }
+        }
+
+        if (instancedBound) {
+            GL20.glUseProgram(0)
+        }
+
+        for (group in shadowGroups.values) {
+            val tb = group.transforms
+            if (allowInstancing && tb.count >= 2) continue
+            val gpu = group.gpu ?: continue
+            val td = tb.data
+            for (i in 0 until tb.count) {
+                val o = i * 4
+                GL11.glPushMatrix()
+                GL11.glTranslatef(td[o], td[o + 1], td[o + 2])
+                GL11.glRotatef(td[o + 3], 0f, 0f, 1f)
+                gpu.drawPositionOnlyInBatch()
+                GL11.glPopMatrix()
+            }
+        }
+
+        clearShadow()
     }
 
     companion object {

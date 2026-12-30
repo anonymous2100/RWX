@@ -114,42 +114,75 @@ class Rw3dGpuMesh private constructor(
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0)
     }
 
-    /** Fast draw inside [beginCompactBatch] .. [endCompactBatch]. */
+    /** Fast draw inside [beginCompactBatch] .. [endCompactBatch], skipping redundant buffer rebinds. */
     fun drawInCompactBatch() {
         if (vboId == 0 || iboId == 0 || indexCount == 0) return
-        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
-        GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
-        GL11.glVertexPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 0L)
-        GL11.glNormalPointer(GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 12L)
-        GL11.glColorPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 24L)
-        GL11.glTexCoordPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 36L)
+        if (vboId != batchBoundVbo || iboId != batchBoundIbo) {
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
+            GL11.glVertexPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 0L)
+            GL11.glNormalPointer(GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 12L)
+            GL11.glColorPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 24L)
+            GL11.glTexCoordPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 36L)
+            batchBoundVbo = vboId
+            batchBoundIbo = iboId
+        }
         GL11.glDrawElements(GL11.GL_TRIANGLES, indexCount, indexType, 0L)
     }
 
     /** Instanced draw inside [beginCompactBatch] .. [endCompactBatch] for `fleet.vert`. */
     fun drawInstancedInCompactBatch(instanceCount: Int) {
         if (vboId == 0 || iboId == 0 || indexCount == 0 || instanceCount <= 0) return
-        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
-        GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
-        GL11.glVertexPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 0L)
-        GL11.glNormalPointer(GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 12L)
-        GL11.glColorPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 24L)
-        GL11.glTexCoordPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 36L)
+        if (vboId != batchBoundVbo || iboId != batchBoundIbo) {
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
+            GL11.glVertexPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 0L)
+            GL11.glNormalPointer(GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 12L)
+            GL11.glColorPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 24L)
+            GL11.glTexCoordPointer(3, GL11.GL_FLOAT, COMPACT_STRIDE_BYTES, 36L)
+            batchBoundVbo = vboId
+            batchBoundIbo = iboId
+        }
+        ARBDrawInstanced.glDrawElementsInstancedARB(GL11.GL_TRIANGLES, indexCount, indexType, 0L, instanceCount)
+    }
+
+    /** Instanced position-only draw inside [beginShadowBatch] .. [endShadowBatch] for `shadowFleetProgram`. */
+    fun drawInstancedPositionOnlyInBatch(instanceCount: Int) {
+        if (vboId == 0 || iboId == 0 || indexCount == 0 || instanceCount <= 0) return
+        if (vboId != batchBoundVbo || iboId != batchBoundIbo) {
+            val stride = when {
+                hasSourceUv -> RELIEF_STRIDE_BYTES
+                isCompact -> COMPACT_STRIDE_BYTES
+                else -> FULL_STRIDE_BYTES
+            }
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
+            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
+            GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L)
+            batchBoundVbo = vboId
+            batchBoundIbo = iboId
+        }
         ARBDrawInstanced.glDrawElementsInstancedARB(GL11.GL_TRIANGLES, indexCount, indexType, 0L, instanceCount)
     }
 
     /** Position-only draw inside [beginShadowBatch] .. [endShadowBatch] for the shadow depth pass. */
     fun drawPositionOnlyInBatch() {
         if (vboId == 0 || vertexCount == 0) return
-        val stride = when {
-            hasSourceUv -> RELIEF_STRIDE_BYTES
-            isCompact -> COMPACT_STRIDE_BYTES
-            else -> FULL_STRIDE_BYTES
+        val targetIbo = if (iboId != 0 && indexCount > 0) iboId else 0
+        if (vboId != batchBoundVbo || targetIbo != batchBoundIbo) {
+            val stride = when {
+                hasSourceUv -> RELIEF_STRIDE_BYTES
+                isCompact -> COMPACT_STRIDE_BYTES
+                else -> FULL_STRIDE_BYTES
+            }
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
+            GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L)
+            if (targetIbo != 0) {
+                GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, targetIbo)
+            }
+            batchBoundVbo = vboId
+            batchBoundIbo = targetIbo
         }
-        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vboId)
-        GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L)
-        if (iboId != 0 && indexCount > 0) {
-            GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, iboId)
+        if (targetIbo != 0) {
             GL11.glDrawElements(GL11.GL_TRIANGLES, indexCount, indexType, 0L)
         } else {
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, vertexCount)
@@ -174,6 +207,9 @@ class Rw3dGpuMesh private constructor(
         const val RELIEF_STRIDE_BYTES = RELIEF_FLOATS_PER_VERTEX * 4
         const val COMPACT_FLOATS_PER_VERTEX = 12
         const val COMPACT_STRIDE_BYTES = COMPACT_FLOATS_PER_VERTEX * 4
+
+        private var batchBoundVbo = -1
+        private var batchBoundIbo = -1
 
         /** Uploads a 60-byte interleaved VBO carrying `sourceUV` (`GL_TEXTURE1`) + indexed IBO. */
         fun fromIndexedWithSourceUv(
@@ -302,6 +338,8 @@ class Rw3dGpuMesh private constructor(
         }
 
         fun beginCompactBatch() {
+            batchBoundVbo = -1
+            batchBoundIbo = -1
             GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY)
             GL11.glEnableClientState(GL11.GL_NORMAL_ARRAY)
             GL11.glEnableClientState(GL11.GL_COLOR_ARRAY)
@@ -313,6 +351,8 @@ class Rw3dGpuMesh private constructor(
         }
 
         fun endCompactBatch() {
+            batchBoundVbo = -1
+            batchBoundIbo = -1
             GL13.glClientActiveTexture(GL13.GL_TEXTURE0)
             GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY)
             GL11.glDisableClientState(GL11.GL_COLOR_ARRAY)
@@ -323,10 +363,14 @@ class Rw3dGpuMesh private constructor(
         }
 
         fun beginShadowBatch() {
+            batchBoundVbo = -1
+            batchBoundIbo = -1
             GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY)
         }
 
         fun endShadowBatch() {
+            batchBoundVbo = -1
+            batchBoundIbo = -1
             GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY)
             GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0)
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0)
