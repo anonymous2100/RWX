@@ -51,6 +51,11 @@ RW3D-ModelStudio/
   - `target\libs\flatlaf-3.5.4.jar`：由 `maven-dependency-plugin` 自动复制的运行时依赖（排除 `system` 作用域的 RW3D 引擎依赖）
 - **一键启动**：双击 [启动模型预览编辑器.bat](./启动模型预览编辑器.bat)（若 `target\classes\ModelStudioApp.class` 或 `target\libs\flatlaf-3.5.4.jar` 不存在，会自动调用 `build.bat --no-pause`）。
 
+### 在 IntelliJ IDEA 中打开与运行
+1. 在 IDEA 中打开 `RW3D-ModelStudio/` 目录，若首次打开请先运行一次 [build.bat](./build.bat) 生成 `lib\rw3d-runtime-classes-1.4.11.jar`，然后在 Maven 工具窗点击 **Reload All Maven Projects（刷新 Maven）**。
+2. 运行时可直接选择项目内置的 **`ModelStudioApp`** 运行配置（位于 `.run/ModelStudioApp.run.xml`，已预设工作目录 `$PROJECT_DIR$/../../RW3D-1.4.11/runtime` 与 `-Djava.library.path=..\engine`）。
+3. 即使直接点击 `ModelStudioApp.main()` 旁的绿色运行按钮，程序也会自动检测并切换至 `RW3D-1.4.11/runtime`、补齐 `java.library.path` 后正常启动。
+
 ---
 
 ## 主要功能与操作

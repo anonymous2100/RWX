@@ -14,4 +14,4 @@ if not exist "%STUDIO%target\libs\flatlaf-3.5.4.jar" (
 )
 
 cd /d "%RW3D%\runtime"
-"..\engine\jvm64\bin\java.exe" -Dreview.batch=true -Dsun.java2d.uiScale=1.0 -Xmx1024M -Dfile.encoding=UTF-8 -Djava.library.path=..\engine -cp "%STUDIO%target\classes;%STUDIO%target\libs\*;classes;..\engine\game-lib.jar;..\engine\libs\*" ModelStudioApp
+"..\engine\jvm64\bin\java.exe" -Dreview.batch=true -Dsun.java2d.uiScale=1.0 -Xmx1024M -Dfile.encoding=UTF-8 -Djava.library.path=..\engine -cp "%STUDIO%target\classes;%STUDIO%target\libs\*;classes;%STUDIO%game-lib.jar;%STUDIO%lib\*" ModelStudioApp

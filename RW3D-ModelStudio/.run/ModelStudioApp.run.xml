@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="ModelStudioApp" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="ModelStudioApp" />
+    <module name="rw3d-model-studio" />
+    <option name="VM_PARAMETERS" value="-Dreview.batch=true -Dsun.java2d.uiScale=1.0 -Xmx1024M -Dfile.encoding=UTF-8 -Djava.library.path=..\engine" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/../../RW3D-1.4.11/runtime" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

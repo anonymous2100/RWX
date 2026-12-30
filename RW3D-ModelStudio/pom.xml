@@ -28,7 +28,7 @@
         <main.class>ModelStudioApp</main.class>
     </properties>
 
-    <!-- 项目依赖声明 -->
+    <!-- 项目依赖声明（全部使用标准依赖项，确保 Maven CLI 与 IntelliJ IDEA 均可直接解析与编译） -->
     <dependencies>
         <!-- FlatLaf 现代 Swing 外观主题库（由 Maven 自动下载并复制到 target/libs） -->
         <dependency>
@@ -37,70 +37,61 @@
             <version>${flatlaf.version}</version>
         </dependency>
 
-        <!-- RW3D-1.4.11 引擎核心库（仅编译期引用，运行期由启动脚本从引擎目录加载） -->
+        <!-- RW3D-1.4.11 引擎核心库（已复制到当前项目根目录，编译/本地运行直接引用） -->
         <dependency>
             <groupId>rw3d</groupId>
             <artifactId>game-lib</artifactId>
             <version>1.4.11</version>
             <scope>system</scope>
-            <systemPath>${rw3d.dir}/engine/game-lib.jar</systemPath>
+            <systemPath>${project.basedir}/game-lib.jar</systemPath>
         </dependency>
 
-        <!-- LWJGL 2 原生 OpenGL 绑定库（仅编译期引用，运行期由启动脚本从引擎目录加载） -->
+        <!-- LWJGL 2 原生 OpenGL 绑定库（已复制到项目 lib/ 目录） -->
         <dependency>
             <groupId>rw3d</groupId>
             <artifactId>lwjgl</artifactId>
             <version>2.9.3</version>
             <scope>system</scope>
-            <systemPath>${rw3d.dir}/engine/libs/lwjgl.jar</systemPath>
+            <systemPath>${project.basedir}/lib/lwjgl.jar</systemPath>
+        </dependency>
+
+        <!-- LWJGL 2 工具库（已复制到项目 lib/ 目录，IDEA 直接运行 ModelStudioApp 时需要） -->
+        <dependency>
+            <groupId>rw3d</groupId>
+            <artifactId>lwjgl-util</artifactId>
+            <version>2.9.3</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/lib/lwjgl_util.jar</systemPath>
+        </dependency>
+
+        <!-- Slick 2D/图形工具库（RW3D 运行时模型类引用的依赖，已复制到项目 lib/ 目录） -->
+        <dependency>
+            <groupId>rw3d</groupId>
+            <artifactId>slick</artifactId>
+            <version>2.9.3</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/lib/slick.jar</systemPath>
+        </dependency>
+
+        <!-- RW3D-1.4.11 运行时单位模型类 JAR（由 build.bat 从 runtime/classes 自动打包，兼容 IDEA 与 Maven 3.9） -->
+        <dependency>
+            <groupId>rw3d</groupId>
+            <artifactId>runtime-classes</artifactId>
+            <version>1.4.11</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/lib/rw3d-runtime-classes-1.4.11.jar</systemPath>
         </dependency>
     </dependencies>
 
     <!-- 构建插件配置 -->
     <build>
         <plugins>
-            <!--
-                编译阶段：因 RW3D-1.4.11/runtime/classes 为未打包的 .class 目录，Maven 3.9 不允许直接写入 systemPath，
-                此处通过 maven-antrun-plugin 调用 javac（release 13, UTF-8）直接将 runtime/classes 加入编译类路径，
-                保持无警告、零额外临时 JAR 且支持独立执行 mvn clean package。
-            -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-antrun-plugin</artifactId>
-                <version>3.1.0</version>
-                <executions>
-                    <execution>
-                        <id>compile-with-rw3d-classes</id>
-                        <phase>compile</phase>
-                        <goals>
-                            <goal>run</goal>
-                        </goals>
-                        <configuration>
-                            <target>
-                                <mkdir dir="${project.build.outputDirectory}"/>
-                                <javac srcdir="${project.build.sourceDirectory}"
-                                       destdir="${project.build.outputDirectory}"
-                                       encoding="${project.build.sourceEncoding}"
-                                       release="${maven.compiler.release}"
-                                       includeantruntime="false">
-                                    <classpath>
-                                        <path refid="maven.compile.classpath"/>
-                                        <pathelement location="${rw3d.dir}/runtime/classes"/>
-                                    </classpath>
-                                </javac>
-                            </target>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <!-- 编译插件：跳过默认主源码编译（已委托给上方 maven-antrun-plugin 以挂载 runtime/classes 目录），保留标准参数 -->
+            <!-- 标准编译插件：直接使用 release 13 生成兼容内置 JVM 13 的字节码，并确保 UTF-8 中文注释无乱码 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
-                    <skipMain>true</skipMain>
                     <release>${maven.compiler.release}</release>
                     <encoding>${project.build.sourceEncoding}</encoding>
                 </configuration>

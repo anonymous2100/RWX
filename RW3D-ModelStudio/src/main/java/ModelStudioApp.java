@@ -1464,12 +1464,15 @@ public final class ModelStudioApp extends JFrame {
 
     /**
      * 程序主入口：初始化 FlatLaf 主题后在 Swing EDT 上创建主窗口。
+     * 若从 IntelliJ IDEA 默认工作目录直接运行（未找到 {@code models.txt}），
+     * 会自动切换至 {@code RW3D-1.4.11/runtime} 并补齐 {@code java.library.path} 重启自身。
      *
      * @param args 可选参数 {@code --self-test <目录>} 用于自动化渲染截图自检
      */
     public static void main(String[] args) {
         // 开启 RW3D 原生 CompositeMesh VBO 预览模式（避免退回低速旧式显示列表，并激活 LOD 切换）
         System.setProperty("review.batch", "true");
+        maybeRelaunchInRw3dRuntime(args);
         String selfTestDir = null;
         for (int i = 0; i + 1 < args.length; i++) {
             if ("--self-test".equals(args[i])) selfTestDir = args[i + 1];
@@ -1491,6 +1494,80 @@ public final class ModelStudioApp extends JFrame {
                 System.exit(2);
             }
         });
+    }
+
+    /**
+     * 自动探测 {@code RW3D-1.4.11/runtime} 工作目录并在需要时重新拉起子进程。
+     * 这样在 IntelliJ IDEA 中直接点击 {@code main()} 旁边的绿色运行按钮即可正常工作，
+     * 无需手动配置工作目录与 {@code -Djava.library.path}。
+     *
+     * @param args 原始命令行参数
+     */
+    private static void maybeRelaunchInRw3dRuntime(String[] args) {
+        if (Files.isRegularFile(Path.of("models.txt")) || Boolean.getBoolean("studio.relaunched")) {
+            return;
+        }
+        List<Path> candidates = new ArrayList<>();
+        candidates.add(Path.of("..", "..", "RW3D-1.4.11", "runtime").toAbsolutePath().normalize());
+        try {
+            Path loc = Path.of(ModelStudioApp.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (Files.isRegularFile(loc) && loc.getParent() != null) loc = loc.getParent();
+            if (loc.getFileName() != null && "classes".equalsIgnoreCase(loc.getFileName().toString())
+                && loc.getParent() != null && loc.getParent().getFileName() != null
+                && "target".equalsIgnoreCase(loc.getParent().getFileName().toString())) {
+                Path studio = loc.getParent().getParent();
+                if (studio != null) {
+                    candidates.add(studio.resolve("..").resolve("..").resolve("RW3D-1.4.11").resolve("runtime").normalize());
+                }
+            } else if (loc.getParent() != null && loc.getParent().getParent() != null) {
+                candidates.add(loc.getParent().getParent().resolve("..").resolve("..").resolve("RW3D-1.4.11").resolve("runtime").normalize());
+            }
+        } catch (Exception ignored) {}
+
+        Path targetRuntime = null;
+        for (Path c : candidates) {
+            if (Files.isRegularFile(c.resolve("models.txt"))) {
+                targetRuntime = c;
+                break;
+            }
+        }
+        if (targetRuntime == null) return;
+
+        Path rw3dRoot = targetRuntime.getParent();
+        Path javaBin = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        if (!Files.isRegularFile(javaBin)) {
+            javaBin = Path.of(System.getProperty("java.home"), "bin", "java");
+        }
+        // 将类路径中的相对路径转换为绝对路径，避免子进程切换工作目录后找不到类
+        String rawCp = System.getProperty("java.class.path", "");
+        StringBuilder absCp = new StringBuilder();
+        for (String entry : rawCp.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+            if (entry.isEmpty()) continue;
+            if (absCp.length() > 0) absCp.append(File.pathSeparator);
+            absCp.append(Path.of(entry).toAbsolutePath().normalize().toString());
+        }
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(javaBin.toString());
+        cmd.add("-Dstudio.relaunched=true");
+        cmd.add("-Dreview.batch=true");
+        cmd.add("-Dsun.java2d.uiScale=1.0");
+        cmd.add("-Dfile.encoding=UTF-8");
+        cmd.add("-Djava.library.path=" + rw3dRoot.resolve("engine").toAbsolutePath().normalize());
+        cmd.add("-cp");
+        cmd.add(absCp.toString());
+        cmd.add("ModelStudioApp");
+        Collections.addAll(cmd, args);
+        try {
+            int code = new ProcessBuilder(cmd)
+                .directory(targetRuntime.toFile())
+                .inheritIO()
+                .start()
+                .waitFor();
+            System.exit(code);
+        } catch (Exception ex) {
+            System.err.println("自动切换工作目录至 " + targetRuntime + " 失败: " + ex.getMessage());
+        }
     }
 
     /** 自动化渲染自测：依次抓取原版单位、UEE 建筑与参数化生成模板并保存为 PNG 后退出。 */

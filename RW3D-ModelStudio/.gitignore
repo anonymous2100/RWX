@@ -1,6 +1,9 @@
 # Maven 构建输出目录
 target/
 
+# 由 build.bat 自动从 RW3D-1.4.11/runtime/classes 打包生成的本地编译期依赖 JAR
+lib/rw3d-runtime-classes-*.jar
+
 # IDE 项目文件
 .idea/
 *.iml
