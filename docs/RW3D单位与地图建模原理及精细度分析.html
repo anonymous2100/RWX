@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RW3D 单位与地图建模原理及精细度分析（离线文档）</title>
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --surface-alt: #f0f4f9;
+    --border: #dce3ee;
+    --text: #1b2430;
+    --text-muted: #5a687c;
+    --accent: #2563eb;
+    --accent-soft: #e8f0fe;
+    --green: #0f766e;
+    --green-soft: #e6f7f5;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --code-bg: #eef2f7;
+    --shadow: 0 1px 3px rgba(15, 23, 42, .06), 0 4px 12px rgba(15, 23, 42, .04);
+    --sidebar-w: 268px;
+  }
+  [data-theme="dark"] {
+    --bg: #0f141c;
+    --surface: #171e29;
+    --surface-alt: #1f2836;
+    --border: #2b3648;
+    --text: #e6ecf5;
+    --text-muted: #94a3b8;
+    --accent: #60a5fa;
+    --accent-soft: #1e3250;
+    --green: #2dd4bf;
+    --green-soft: #133130;
+    --amber: #fbbf24;
+    --amber-soft: #3b2d12;
+    --purple: #a78bfa;
+    --purple-soft: #2b2147;
+    --code-bg: #222c3c;
+    --shadow: 0 2px 10px rgba(0, 0, 0, .35);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    font-size: 14.5px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: .88em;
+    word-break: break-word;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 20px 16px;
+    overflow-y: auto;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .brand { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .brand-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .brand h1 { font-size: 16px; margin: 0; line-height: 1.35; }
+  .brand p { font-size: 12px; color: var(--text-muted); margin: 4px 0 0; }
+  .toc { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 3px; }
+  .toc a {
+    display: block;
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 13px;
+    transition: background .15s, color .15s;
+  }
+  .toc a:hover, .toc a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .toc .sub { padding-left: 22px; font-size: 12.5px; }
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    cursor: pointer;
+    flex: 1;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .main {
+    margin-left: var(--sidebar-w);
+    padding: 32px 40px 64px;
+    max-width: 1180px;
+  }
+  .hero {
+    background: linear-gradient(135deg, var(--surface) 0%, var(--accent-soft) 100%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 32px;
+    box-shadow: var(--shadow);
+    margin-bottom: 24px;
+  }
+  .hero h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.25; }
+  .hero p { margin: 0; color: var(--text-muted); font-size: 14.5px; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .pill {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .kpi .num { font-size: 24px; font-weight: 700; line-height: 1.15; }
+  .kpi .lbl { font-size: 12.5px; color: var(--text-muted); margin-top: 4px; }
+  .kpi .sub { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
+  .num-add { color: var(--green); }
+  .num-mod { color: var(--amber); }
+  .num-acc { color: var(--accent); }
+  section { margin-bottom: 36px; scroll-margin-top: 20px; }
+  section > h2 {
+    font-size: 20px;
+    margin: 0 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .card h3 { margin: 0 0 10px; font-size: 16.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card ul { margin: 8px 0 0; padding-left: 20px; }
+  .card li { margin-bottom: 6px; }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .tag-add { background: var(--green-soft); color: var(--green); }
+  .tag-mod { background: var(--amber-soft); color: var(--amber); }
+  .tag-hook { background: var(--purple-soft); color: var(--purple); }
+  .tag-info { background: var(--accent-soft); color: var(--accent); }
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 12px 16px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+    font-size: 13.5px;
+  }
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .stage {
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+  }
+  .stage strong { display: block; color: var(--accent); margin-bottom: 6px; font-size: 13px; }
+  .stage .item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    margin-bottom: 6px;
+  }
+  .stage .item:last-child { margin-bottom: 0; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .search-input {
+    flex: 1;
+    min-width: 220px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13.5px;
+  }
+  .search-input:focus { outline: none; border-color: var(--accent); }
+  .filter-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .filter-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .count-hint { font-size: 12px; color: var(--text-muted); margin-left: auto; }
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--surface-alt); font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--surface-alt); }
+  @media (max-width: 960px) {
+    .sidebar { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+    .main { margin-left: 0; padding: 20px 16px 48px; }
+    .pipeline, .grid-2 { grid-template-columns: 1fr; }
+  }
+  @media print {
+    .sidebar, .toolbar, .sidebar-footer { display: none !important; }
+    .main { margin-left: 0; padding: 0; max-width: 100%; }
+    .card, .kpi, .hero { box-shadow: none; break-inside: avoid; }
+    body { background: #fff; color: #000; }
+  }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <span class="brand-badge">离线技术分析</span>
+    <h1>RW3D 建模与精细度</h1>
+    <p>单位 · 地图 · 着色器 PBR</p>
+  </div>
+  <ul class="toc" id="toc">
+    <li><a href="#overview">1. 整体技术思路</a></li>
+    <li><a href="#units">2. 单位建模实现</a></li>
+    <li><a class="sub" href="#unit-base">2.1 底层基石</a></li>
+    <li><a class="sub" href="#unit-routes">2.2 四条建模路线</a></li>
+    <li><a href="#maps">3. 地图建模实现</a></li>
+    <li><a href="#fidelity">4. 精细度五大原因</a></li>
+    <li><a class="sub" href="#fid-bump">4.2 着色器微法线雕刻</a></li>
+    <li><a class="sub" href="#fid-pbr">4.3 PBR 与材质分支</a></li>
+    <li><a class="sub" href="#fid-light">4.4 全局光影与动态火光</a></li>
+    <li><a href="#index">5. 核心文件索引表</a></li>
+  </ul>
+  <div class="sidebar-footer">
+    <button class="btn" id="themeBtn" type="button">深浅色切换</button>
+    <button class="btn" onclick="window.print()" type="button">打印 / PDF</button>
+  </div>
+</aside>
+
+<main class="main">
+
+  <div class="hero">
+    <h2>RW3D 单位与地图建模原理及精细度分析</h2>
+    <p>基于 <code>RW3D-1.4.11</code> 的 <code>runtime/classes/</code> 字节码与 <code>materials/</code> GLSL 1.20 着色器源码拆解，解释单位建模四条路线、地图 2D→3D 升维管线，以及超越原版 2D 单位精细度的五大视觉倍增器。</p>
+    <div class="meta-row">
+      <span class="pill">核心配方：轻量几何 + 像素级程序化 PBR + 物理微动态</span>
+      <span class="pill">着色器版本：GLSL 1.20（LWJGL 2 / OpenGL 2.1）</span>
+      <span class="pill">纯离线单文件 HTML（零外部依赖）</span>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="num num-acc">4 条</div>
+      <div class="lbl">单位建模路线</div>
+      <div class="sub">程序化 / 专属 / 浮雕 / GLB</div>
+    </div>
+    <div class="kpi">
+      <div class="num num-add">48 实例</div>
+      <div class="lbl">fleet.vert 实例化合批</div>
+      <div class="sub">GL_ARB_draw_instanced</div>
+    </div>
+    <div class="kpi">
+      <div class="num num-mod">13 采样</div>
+      <div class="lbl">高画质 PCF 软阴影</div>
+      <div class="sub">sunDepth + 自适应 bias</div>
+    </div>
+    <div class="kpi">
+      <div class="num num-acc">6 盏</div>
+      <div class="lbl">动态爆炸/炮火光源</div>
+      <div class="sub">flashLight 世界坐标照明</div>
+    </div>
+    <div class="kpi">
+      <div class="num num-add">4096²</div>
+      <div class="lbl">1.4.11 GLB 贴图</div>
+      <div class="sub">ArrowSkin / FleetMesh</div>
+    </div>
+  </div>
+
+  <section id="overview">
+    <h2>1. 整体技术思路</h2>
+    <div class="card">
+      <p style="margin:0 0 10px">RW3D 并非通过塞入数千个高模与贴图包来堆叠画质，而是把计算拆到三个协作层次：</p>
+      <div class="pipeline">
+        <div class="stage">
+          <strong>① 几何源头</strong>
+          <div class="item">原版：纯 Java 拼装军工零件（<code>Chassis</code> → <code>MotorPool</code>）</div>
+          <div class="item">热门 Mod：手写类（<code>Foundry7</code> / <code>Outpost</code>）</div>
+          <div class="item">任意 Mod：2D PNG 浮雕挤出（<code>Relief</code>）</div>
+          <div class="item">1.4.11：外部 <code>.glb</code> + <code>FleetRig</code></div>
+        </div>
+        <div class="stage">
+          <strong>② 地图升维</strong>
+          <div class="item"><code>Landscape</code>：语义细分高度场 <code>z/wet/rock/ao</code></div>
+          <div class="item"><code>Scenery</code>：树木/岩石/矿井 + 碾压倒伏</div>
+          <div class="item"><code>District</code> / <code>Viaduct</code>：城区掩体与桥面</div>
+        </div>
+        <div class="stage">
+          <strong>③ 编译合批</strong>
+          <div class="item"><code>CompositeMesh</code>：VBO / IBO / 多级 LOD / 阴影轮廓</div>
+          <div class="item"><code>fleet.vert</code>：每批最多 48 实例</div>
+          <div class="item"><code>models.txt</code> + <code>volumes.dat</code> 挂点与包络</div>
+        </div>
+        <div class="stage">
+          <strong>④ 着色器 PBR 与光影</strong>
+          <div class="item"><code>hull.frag</code>：板缝/铆钉/微法线/GGX/清漆</div>
+          <div class="item"><code>ground.frag</code>：三波段海面/沙纹/岩层/弹坑</div>
+          <div class="item"><code>common.glsl</code>：软阴影/云影/动态火光/色调映射</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="units">
+    <h2>2. 单位建模是怎么实现的？</h2>
+
+    <div class="card" id="unit-base">
+      <h3><span class="tag tag-info">底层基石</span> <code>CompositeMesh</code> + 挂点表 + <code>SOL3</code> 碰撞包络</h3>
+      <ul>
+        <li><strong>伪立即模式编译（<code>CompositeMesh.class</code>）：</strong>在 Java 端模拟 OpenGL 1.1 绘图指令，在 CPU 端做矩阵栈变换后自动编译为 VBO + IBO，同时生成 <code>medium</code>、<code>far</code>、<code>outline</code> 多级 LOD 与阴影轮廓缓冲。</li>
+        <li><strong>实例化合批（<code>fleet.vert</code>）：</strong>通过 <code>GL_ARB_draw_instanced</code>（每批最多 48 个实例）批量绘制同型号单位，显著降低 Draw Call。</li>
+        <li><strong>动态挂点与包络：</strong><code>models.txt</code> 记录车身、炮塔、机械臂、腿部的相对坐标和比例，运行时按朝向/后坐/步态动态组装；<code>volumes.dat</code>（GZIP 压缩 <code>SOL3</code>）提供 3D 分部件包络用于碰撞分离与射线拾取。</li>
+      </ul>
+    </div>
+
+    <div class="grid-2" id="unit-routes">
+      <div class="card">
+        <h3><span class="tag tag-add">路线 1</span> 原版单位：纯 Java 程序化军工拼装</h3>
+        <p style="margin:0 0 8px;color:var(--text-muted)">继承链：<code>CompositeMesh → Models → Chassis → MotorPool → 兵种子类</code></p>
+        <ul>
+          <li><code>Chassis</code> 大件：斜甲 <code>cut</code>、装甲板 <code>slab</code>/<code>band</code>、加强筋 <code>rib</code>、履带壳 <code>treadShell</code>、连杆 <code>legLinks</code>、涵道风扇 <code>fan</code>/<code>duct</code>。</li>
+          <li><code>MotorPool</code> 微件：螺栓 <code>bolt</code>、散热格栅 <code>grille</code>、舱盖 <code>hatch</code>、挡泥板 <code>fender</code>、裙甲 <code>skirt</code>、观瞄镜 <code>optic</code>、车灯 <code>headlight</code>、储物篮 <code>basket</code>、拖缆 <code>hawser</code>、卷毯 <code>bedroll</code>。</li>
+          <li>细分到 <code>Airframe</code>、<code>Marine</code>、<code>Walker</code>、<code>Works</code>、<code>Fauna</code>，配合 <code>Mechanics</code> / <code>BarrelPose</code> / <code>Stride</code>。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="tag tag-info">路线 2</span> 热门大型 Mod：专属手写建模器</h3>
+        <p style="margin:0 0 8px;color:var(--text-muted)">路由入口：<code>Pattern7</code></p>
+        <ul>
+          <li>将特定大型 Mod 的 <code>.ini</code> 路径路由给 <code>Foundry7</code>、<code>Armor7</code>、<code>Fleet7</code>、<code>Wing7</code>、<code>Titan7</code> 等专属程序化类。</li>
+          <li>1.4.11 新增 <code>Outpost.class</code>，为 11 类 UEE 建筑（总部、船厂、精炼厂、防御炮台等）提供程序化 3D 结构。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="tag tag-mod">路线 3</span> 任意第三方 Mod：2D → 3D 浮雕挤出</h3>
+        <p style="margin:0 0 8px;color:var(--text-muted)">核心类：<code>Fusion</code> + <code>Relief</code> + <code>FusionModel</code></p>
+        <ul>
+          <li>自动解析 <code>.ini</code> 判断兵种、腿数与炮塔。</li>
+          <li>直接读取 2D PNG，按 Alpha 轮廓生成距离场（<code>distance</code>），按像素亮度生成高度场（<code>z</code>）与法线（<code>nx</code>/<code>ny</code>）。</li>
+          <li>挤出顶面、倒角斜边与侧壁网格，原图打包至 <code>2048×2048</code> 的 <code>unitAtlas</code> 供着色器采样。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="tag tag-hook">路线 4</span> 1.4.11 新路线：外部 <code>.glb</code> + 动态骨架</h3>
+        <p style="margin:0 0 8px;color:var(--text-muted)">核心类：<code>ArrowSkin</code>/<code>ArrowMotion</code> · <code>FleetData</code>/<code>Mesh</code>/<code>Rig</code></p>
+        <ul>
+          <li>直接加载外部建模导出的 glTF 2.0 <code>.glb</code> 网格与 <code>4096×4096</code> 贴图（含字节数与 CRC32 校验）。</li>
+          <li>继承 <code>MotorPool</code> 的 <code>FleetRig</code> 程序化驱动炮塔旋转/后坐、地形自适应起落架、折叠翼、货舱坡道、龙骨充能与 <code>SCWake</code> 尾流。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="maps">
+    <h2>3. 地图建模是怎么实现的？</h2>
+    <div class="card">
+      <div class="callout" style="margin-top:0">
+        原版 <code>.tmx</code> 地图本质只是 2D 瓦片网格。RW3D <strong>不修改原版地图文件</strong>，而是在加载时实时升维成 3D 地貌、水体与可交互生态。
+      </div>
+      <ul>
+        <li><strong>细分高度场与多通道属性（<code>Landscape.class</code>）：</strong>识别 <code>LAND</code> / <code>SEA</code> / <code>LAVA</code> / <code>HILL</code> / <code>ROCK</code> / <code>SNOW</code> / <code>BRIDGE</code> / <code>SAND</code> / <code>JUNGLE</code> / <code>DEEP</code> / <code>SHALLOW</code> / <code>SHELF</code> 等语义，按 <code>SUB</code> 细分网格、按 <code>PATCH</code> 分块管理，并计算 <code>z[]</code>（高度）、<code>wet[]</code>（湿度）、<code>heat[]</code>（热度）、<code>rock[]</code>（岩质）、<code>ao[]</code>（遮蔽）、<code>climate[]</code>（气候）与 <code>cover[]</code>（植被）。</li>
+        <li><strong>程序化地表生态与交互（<code>Scenery.class</code>）：</strong>生成松树 <code>pine</code>、棕榈 <code>palm</code>、树丛 <code>copse</code>、蕨类、芦苇、草丛、沙袋、露头岩石 <code>outcrop</code> 与矿井 <code>pool</code>，并通过 <code>wheelbase</code> / <code>pressed</code> / <code>sway</code> 实现<strong>车辆碾压草木倒伏与回弹</strong>。</li>
+        <li><strong>城区建筑与桥梁（<code>District.class</code> / <code>Viaduct</code>）：</strong>生成具备真实掩体高度与碰撞边界的 3D 建筑群及跨水桥面。</li>
+        <li><strong>双层水体与程序化地貌着色（<code>ground.frag</code> + <code>seabed.frag</code>）：</strong>两遍渲染实现水下潜艇吸收色与焦散（<code>caustic</code>）；海面合成三组波浪（<code>w1</code>/<code>w2</code>/<code>w3</code>）、菲涅尔天空反射、太阳碎波闪点与拍岸白浪；地表利用 <code>strata.bin</code> 与 <code>bed.bin</code> 两张 <code>1024×1024</code> 底图实时计算风成沙纹、岩层断面、碎石法线、泥地水洼反光、弹坑焦土与实时战争迷雾 <code>sightMap</code>。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="fidelity">
+    <h2>4. 为什么相比原版单位能做到那么精细？</h2>
+
+    <div class="card">
+      <h3><span class="tag tag-info">原因 1</span> 几何层重构真实军工比例与微件轮廓</h3>
+      <p style="margin:0">原版单位只是 20×20 ~ 64×64 px 的 2D 俯视贴图。<code>Chassis</code> 与 <code>MotorPool</code> 把每个单位拆解成斜甲、裙甲、观瞄镜、散热格栅、舱门环、螺栓与拖缆，先在剪影和体块层次上建立压倒性的结构密度。</p>
+    </div>
+
+    <div class="card" id="fid-bump">
+      <h3><span class="tag tag-add">原因 2 · 核心杀手锏</span> GPU 片元着色器“零贴图”实时雕刻板缝、铆钉与微法线</h3>
+      <p style="margin:0 0 8px">在 <code>hull.frag</code> 中，<code>plateUV</code> 传入每块装甲板的局部坐标与尺寸，GPU 逐像素实时计算：</p>
+      <ul>
+        <li><strong>冲压检修盖板与凹槽倒角：</strong><code>inset</code> / <code>reveal</code> / <code>groove</code> / <code>bevel</code> / <code>lip</code>。</li>
+        <li><strong>四角沉头螺栓与铆钉：</strong><code>bolt</code> / <code>seat</code> / <code>stud</code> / <code>inlay</code> / <code>halo</code>。</li>
+        <li><strong>卷边磨漆、划痕、拉丝与下沿泥渍：</strong><code>nick</code> / <code>wear</code> / <code>scratches</code> / <code>patina</code> / <code>dirtTint</code> / <code>rust</code>。</li>
+        <li><strong>像素级微法线重建：</strong>将凹凸累加至高度 <code>heightMM</code>，通过屏幕空间偏导 <code>dFdx(heightMM)</code> / <code>dFdy(heightMM)</code> 反算出微观法线 <code>litN</code>。即使几何上只是一个简单平面，拉近后板缝与铆钉也会真实承光并产生高光；同时利用 <code>fwidth(plateUV.xy)</code> 在远景自动渐隐（<code>px &gt;= 1.26</code>），避免锯齿闪烁。</li>
+      </ul>
+    </div>
+
+    <div class="card" id="fid-pbr">
+      <h3><span class="tag tag-mod">原因 3</span> 手写微表面 PBR 光照与专用材质分支</h3>
+      <ul>
+        <li>虽基于 GLSL 1.20，<code>hull.frag</code> 仍完整实现 <strong>GGX 高光 BRDF + Smith 几何遮蔽 + Schlick 菲涅尔 + 清漆高光层（Clear Coat）+ 环境反射</strong>。</li>
+        <li>按 <code>props</code> 编码分流：座舱玻璃（专用反光条纹）、露头岩石（三向投影岩层）、结构混凝土（毛孔/水痕/锈流）、釉面陶瓷、发光灯组、植被背光透射、护盾菲涅尔膜（<code>coat</code>）、水下潜艇焦散（<code>underwater</code>）以及残骸烟熏焦黑与氧化金属（<code>wrecked</code>）。</li>
+      </ul>
+    </div>
+
+    <div class="card" id="fid-light">
+      <h3><span class="tag tag-hook">原因 4</span> 电影级统一全局光影与动态火光（<code>common.glsl</code>）</h3>
+      <ul>
+        <li><strong>自适应 PCF 软阴影（<code>shadeSun</code>）：</strong><code>sunDepth</code> 深度图 + 随缩放自适应的防漏光 <code>bias</code> + 高画质 13 采样柔边。</li>
+        <li><strong>共享流动云影（<code>sunBreak</code>）：</strong>地表、建筑、单位与海面共享同一片世界空间飘动云影。</li>
+        <li><strong>最多 6 盏动态火光（<code>flashLight</code>）：</strong>爆炸与炮口焰实时照亮周围金属装甲表面。</li>
+        <li><strong>高光肩部色调映射（<code>grade</code>）：</strong>压缩亮部避免死白，大幅拉高明暗层次。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="tag tag-add">原因 5</span> 贴地物理与微动态赋予“生命感”</h3>
+      <p style="margin:0"><code>Ground.fit</code> / <code>Dynamics</code> 让车辆随坡度真实倾斜；开火有炮管后坐力（<code>BarrelPose</code>），行进有履带压痕（<code>Traces</code>）与草木倒伏（<code>Scenery</code>），机甲有步态 IK（<code>Stride</code>），战机与舰船有起落架、折叠翼、货舱坡道与喷口尾流（<code>ArrowMotion</code> / <code>FleetRig</code> / <code>SCWake</code>）。</p>
+    </div>
+  </section>
+
+  <section id="index">
+    <h2>5. 核心实现文件索引表</h2>
+    <div class="toolbar">
+      <input class="search-input" id="compSearch" type="search" placeholder="搜索类名、着色器或关键字（如 hull、Landscape、微法线）…">
+      <button class="filter-btn active" data-cat="all" type="button">全部</button>
+      <button class="filter-btn" data-cat="unit" type="button">单位建模</button>
+      <button class="filter-btn" data-cat="map" type="button">地图与物理</button>
+      <button class="filter-btn" data-cat="shader" type="button">着色器与光照</button>
+      <span class="count-hint" id="compCount"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="compTable">
+        <thead><tr><th>类别</th><th>文件</th><th>核心作用</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<script>
+const ITEMS = [
+  ["unit", "runtime/classes/CompositeMesh.class", "伪立即模式录制、VBO/IBO、多级 LOD 与阴影轮廓缓冲"],
+  ["unit", "materials/fleet.vert", "GL_ARB_draw_instanced 每批最多 48 个实例合批绘制"],
+  ["unit", "runtime/classes/Chassis.class", "基础机械结构件库（斜甲/装甲板/履带壳/机甲连杆/涵道风扇）"],
+  ["unit", "runtime/classes/MotorPool.class", "军工微件库（螺栓/格栅/舱盖/挡泥板/观瞄镜/拖缆/储物篮）"],
+  ["unit", "runtime/classes/Relief.class", "第三方 Mod 2D PNG → 距离场/高度场 3D 浮雕挤出与图集打包"],
+  ["unit", "runtime/classes/FleetMesh.class", "1.4.11 外部 .glb（glTF 2.0）+ 4096×4096 贴图加载器"],
+  ["unit", "runtime/classes/FleetRig.class", "程序化动态骨架（炮塔/自适应起落架/折叠翼/坡道/充能）"],
+  ["unit", "runtime/models.txt", "单位车身、炮塔、机械臂与腿部挂点映射表"],
+  ["unit", "runtime/volumes.dat", "GZIP 压缩 SOL3 格式 3D 碰撞包络体"],
+  ["map", "runtime/classes/Landscape.class", "2D TileMap 语义细分 3D 高度场与 z/wet/heat/rock/ao 属性"],
+  ["map", "runtime/classes/Scenery.class", "程序化松树/棕榈/蕨类/岩石/矿井与车辆碾压倒伏"],
+  ["map", "runtime/classes/District.class", "城区建筑群真实掩体高度与碰撞边界"],
+  ["map", "runtime/classes/Ground.class", "车辆地形贴合、俯仰横滚角与桥面承托"],
+  ["shader", "materials/common.glsl", "自适应 PCF 软阴影、流动云影、6 动态火光与 grade 色调映射"],
+  ["shader", "materials/hull.frag", "plateUV 板缝/铆钉/掉漆、dFdx/dFdy 微法线、GGX PBR 与多材质分支"],
+  ["shader", "materials/ground.frag", "风成沙纹/岩层/碎石/水洼/弹坑焦土与三波段动态海面白浪"],
+  ["shader", "runtime/classes/Lighting.class", "GLSL 编译、噪声底图上传、阴影 FBO 与实时战争迷雾"]
+];
+const CAT_TXT = { unit: "单位建模", map: "地图与物理", shader: "着色器与光照" };
+const CAT_CLS = { unit: "tag-add", map: "tag-mod", shader: "tag-info" };
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+let curCat = "all";
+function render() {
+  const q = document.getElementById("compSearch").value.trim().toLowerCase();
+  const rows = ITEMS.filter(([c, p, d]) => {
+    if (curCat !== "all" && c !== curCat) return false;
+    return !q || `${CAT_TXT[c]} ${p} ${d}`.toLowerCase().includes(q);
+  });
+  document.getElementById("compCount").textContent = `显示 ${rows.length} / ${ITEMS.length}`;
+  document.querySelector("#compTable tbody").innerHTML = rows.map(([c, p, d]) => `
+    <tr>
+      <td><span class="tag ${CAT_CLS[c]}">${CAT_TXT[c]}</span></td>
+      <td><code>${esc(p)}</code></td>
+      <td>${esc(d)}</td>
+    </tr>`).join("");
+}
+
+document.getElementById("compSearch").addEventListener("input", render);
+document.querySelectorAll("[data-cat]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-cat]").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  curCat = b.dataset.cat;
+  render();
+}));
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const h = document.documentElement;
+  h.dataset.theme = h.dataset.theme === "dark" ? "light" : "dark";
+});
+const links = [...document.querySelectorAll(".toc a")];
+const secs = links.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (en.isIntersecting) links.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id));
+  });
+}, { rootMargin: "-15% 0px -70% 0px" });
+secs.forEach(s => obs.observe(s));
+render();
+</script>
+</body>
+</html>

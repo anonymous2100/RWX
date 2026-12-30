@@ -1,0 +1,15 @@
+# Maven 构建输出目录
+target/
+
+# IDE 项目文件
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# 临时日志与系统文件
+*.log
+.DS_Store
+Thumbs.db

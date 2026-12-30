@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- 项目基本坐标 -->
+    <groupId>io.github.rwx</groupId>
+    <artifactId>rw3d-model-studio</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <name>RW3D-ModelStudio</name>
+    <description>RW3D-1.4.11 桌面端 3D 单位模型预览、微调、生成与同步工具（Java Swing + FlatLaf + LWJGL 2）</description>
+
+    <!-- 全局属性配置 -->
+    <properties>
+        <!-- 统一使用 UTF-8 编码处理包含完整中文注释的源码 -->
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <!-- 目标字节码版本与 RW3D-1.4.11 内置 Java 13 (ClassFile major 57) 保持一致 -->
+        <maven.compiler.release>13</maven.compiler.release>
+        <!-- FlatLaf 现代 Swing 主题库版本 -->
+        <flatlaf.version>3.5.4</flatlaf.version>
+        <!-- 目标 RW3D-1.4.11 发行目录（相对于当前工具根目录） -->
+        <rw3d.dir>${project.basedir}/../../RW3D-1.4.11</rw3d.dir>
+        <!-- 可执行 JAR 主类 -->
+        <main.class>ModelStudioApp</main.class>
+    </properties>
+
+    <!-- 项目依赖声明 -->
+    <dependencies>
+        <!-- FlatLaf 现代 Swing 外观主题库（由 Maven 自动下载并复制到 target/libs） -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>${flatlaf.version}</version>
+        </dependency>
+
+        <!-- RW3D-1.4.11 引擎核心库（仅编译期引用，运行期由启动脚本从引擎目录加载） -->
+        <dependency>
+            <groupId>rw3d</groupId>
+            <artifactId>game-lib</artifactId>
+            <version>1.4.11</version>
+            <scope>system</scope>
+            <systemPath>${rw3d.dir}/engine/game-lib.jar</systemPath>
+        </dependency>
+
+        <!-- LWJGL 2 原生 OpenGL 绑定库（仅编译期引用，运行期由启动脚本从引擎目录加载） -->
+        <dependency>
+            <groupId>rw3d</groupId>
+            <artifactId>lwjgl</artifactId>
+            <version>2.9.3</version>
+            <scope>system</scope>
+            <systemPath>${rw3d.dir}/engine/libs/lwjgl.jar</systemPath>
+        </dependency>
+    </dependencies>
+
+    <!-- 构建插件配置 -->
+    <build>
+        <plugins>
+            <!--
+                编译阶段：因 RW3D-1.4.11/runtime/classes 为未打包的 .class 目录，Maven 3.9 不允许直接写入 systemPath，
+                此处通过 maven-antrun-plugin 调用 javac（release 13, UTF-8）直接将 runtime/classes 加入编译类路径，
+                保持无警告、零额外临时 JAR 且支持独立执行 mvn clean package。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>compile-with-rw3d-classes</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <mkdir dir="${project.build.outputDirectory}"/>
+                                <javac srcdir="${project.build.sourceDirectory}"
+                                       destdir="${project.build.outputDirectory}"
+                                       encoding="${project.build.sourceEncoding}"
+                                       release="${maven.compiler.release}"
+                                       includeantruntime="false">
+                                    <classpath>
+                                        <path refid="maven.compile.classpath"/>
+                                        <pathelement location="${rw3d.dir}/runtime/classes"/>
+                                    </classpath>
+                                </javac>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 编译插件：跳过默认主源码编译（已委托给上方 maven-antrun-plugin 以挂载 runtime/classes 目录），保留标准参数 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <skipMain>true</skipMain>
+                    <release>${maven.compiler.release}</release>
+                    <encoding>${project.build.sourceEncoding}</encoding>
+                </configuration>
+            </plugin>
+
+            <!-- JAR 打包插件：在 MANIFEST.MF 中写入主类入口 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>${main.class}</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+
+            <!-- 依赖复制插件：在 package 阶段将非 system 范围的运行时依赖（如 flatlaf）复制到 target/libs -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-runtime-libs</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/libs</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <excludeScope>system</excludeScope>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

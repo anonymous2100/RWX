@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RW3D-1.4.11 与 RW3D-1.4.7 差异及更新分析（离线文档）</title>
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --surface-alt: #f0f4f9;
+    --border: #dce3ee;
+    --text: #1b2430;
+    --text-muted: #5a687c;
+    --accent: #2563eb;
+    --accent-soft: #e8f0fe;
+    --green: #0f766e;
+    --green-soft: #e6f7f5;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --code-bg: #eef2f7;
+    --shadow: 0 1px 3px rgba(15, 23, 42, .06), 0 4px 12px rgba(15, 23, 42, .04);
+    --sidebar-w: 268px;
+  }
+  [data-theme="dark"] {
+    --bg: #0f141c;
+    --surface: #171e29;
+    --surface-alt: #1f2836;
+    --border: #2b3648;
+    --text: #e6ecf5;
+    --text-muted: #94a3b8;
+    --accent: #60a5fa;
+    --accent-soft: #1e3250;
+    --green: #2dd4bf;
+    --green-soft: #133130;
+    --amber: #fbbf24;
+    --amber-soft: #3b2d12;
+    --purple: #a78bfa;
+    --purple-soft: #2b2147;
+    --code-bg: #222c3c;
+    --shadow: 0 2px 10px rgba(0, 0, 0, .35);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    font-size: 14.5px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: .88em;
+    word-break: break-word;
+  }
+  /* Layout */
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 20px 16px;
+    overflow-y: auto;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .brand {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .brand h1 {
+    font-size: 16px;
+    margin: 0;
+    line-height: 1.35;
+  }
+  .brand p {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 4px 0 0;
+  }
+  .toc { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 3px; }
+  .toc a {
+    display: block;
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 13px;
+    transition: background .15s, color .15s;
+  }
+  .toc a:hover, .toc a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .toc .sub { padding-left: 22px; font-size: 12.5px; }
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    cursor: pointer;
+    flex: 1;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .main {
+    margin-left: var(--sidebar-w);
+    padding: 32px 40px 64px;
+    max-width: 1180px;
+  }
+  .hero {
+    background: linear-gradient(135deg, var(--surface) 0%, var(--accent-soft) 100%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 32px;
+    box-shadow: var(--shadow);
+    margin-bottom: 24px;
+  }
+  .hero h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.25; }
+  .hero p { margin: 0; color: var(--text-muted); font-size: 14.5px; }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .pill {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  /* Stats Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .kpi .num { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .kpi .lbl { font-size: 12.5px; color: var(--text-muted); margin-top: 4px; }
+  .kpi .sub { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
+  .num-add { color: var(--green); }
+  .num-mod { color: var(--amber); }
+  .num-acc { color: var(--accent); }
+  /* Sections & Cards */
+  section { margin-bottom: 36px; scroll-margin-top: 20px; }
+  section > h2 {
+    font-size: 20px;
+    margin: 0 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .card h3 {
+    margin: 0 0 10px;
+    font-size: 16.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card ul { margin: 8px 0 0; padding-left: 20px; }
+  .card li { margin-bottom: 6px; }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .tag-add { background: var(--green-soft); color: var(--green); }
+  .tag-mod { background: var(--amber-soft); color: var(--amber); }
+  .tag-hook { background: var(--purple-soft); color: var(--purple); }
+  .tag-info { background: var(--accent-soft); color: var(--accent); }
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 12px 16px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+    font-size: 13.5px;
+  }
+  /* Architecture Diagram */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1.6fr;
+    gap: 14px;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .arch-col { display: flex; flex-direction: column; gap: 8px; }
+  .arch-box {
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+  .arch-box strong { display: block; color: var(--accent); margin-bottom: 2px; }
+  .arch-arrow { font-size: 22px; color: var(--text-muted); text-align: center; }
+  .arch-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  /* Filters & Tables */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .search-input {
+    flex: 1;
+    min-width: 220px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13.5px;
+  }
+  .search-input:focus { outline: none; border-color: var(--accent); }
+  .filter-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .filter-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .count-hint { font-size: 12px; color: var(--text-muted); margin-left: auto; }
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td {
+    padding: 9px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface-alt);
+    font-weight: 600;
+    color: var(--text-muted);
+    position: sticky;
+    top: 0;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--surface-alt); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .delta-pos { color: var(--green); font-weight: 600; }
+  .delta-neg { color: #dc2626; font-weight: 600; }
+  .delta-zero { color: var(--text-muted); }
+  /* Responsive & Print */
+  @media (max-width: 920px) {
+    .sidebar { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+    .main { margin-left: 0; padding: 20px 16px 48px; }
+    .arch-grid { grid-template-columns: 1fr; }
+    .arch-arrow { transform: rotate(90deg); }
+    .arch-cards { grid-template-columns: 1fr; }
+  }
+  @media print {
+    .sidebar, .toolbar, .sidebar-footer { display: none !important; }
+    .main { margin-left: 0; padding: 0; max-width: 100%; }
+    .card, .kpi, .hero { box-shadow: none; break-inside: avoid; }
+    body { background: #fff; color: #000; }
+  }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <span class="brand-badge">离线分析报告</span>
+    <h1>RW3D-1.4.11 vs 1.4.7</h1>
+    <p>全量哈希 · 字节码 · 资源 diff</p>
+  </div>
+  <ul class="toc" id="toc">
+    <li><a href="#overview">1. 版本概览与统计</a></li>
+    <li><a href="#features">2. 六大新增功能</a></li>
+    <li><a class="sub" href="#feat-uee">2.1 UEE 阵营原生支持</a></li>
+    <li><a class="sub" href="#feat-glb">2.2 .glb + 4096 贴图管线</a></li>
+    <li><a class="sub" href="#feat-flight">2.3 3D 飞行与空域导航</a></li>
+    <li><a class="sub" href="#feat-ops">2.4 甲板 / 射界 / 矿车 / AI</a></li>
+    <li><a class="sub" href="#feat-fx">2.5 主力舰超重型特效</a></li>
+    <li><a class="sub" href="#feat-map">2.6 新 10 人地图</a></li>
+    <li><a href="#improvements">3. 五项改进与修复</a></li>
+    <li><a href="#hooks">4. 11 个引擎 Hook 表</a></li>
+    <li><a href="#files">5. 全量 63 个变更文件</a></li>
+    <li><a href="#rwx">6. 对 RWX 重建的建议</a></li>
+  </ul>
+  <div class="sidebar-footer">
+    <button class="btn" id="themeBtn" type="button">深浅色切换</button>
+    <button class="btn" onclick="window.print()" type="button">打印 / PDF</button>
+  </div>
+</aside>
+
+<main class="main">
+
+  <div class="hero">
+    <h2>RW3D-1.4.11 与 RW3D-1.4.7 差异及更新分析</h2>
+    <p>基于 <code>RW3D-1.4.7</code> 与 <code>RW3D-1.4.11</code> 的全量 SHA-256 哈希比对、RML GUI diff、TMX 地图解析、<code>Start.exe</code> 结构分析与 <code>javap</code> 字节码反汇编整理。</p>
+    <div class="meta-row">
+      <span class="pill">版本标识：正式版 1.4.7 → 正式版 1.4.11 · 联机修订</span>
+      <span class="pill">核心主题：星际公民 UEE 阵营深度集成 + 联机/回放稳定性修订</span>
+      <span class="pill">纯离线单文件 HTML（零外部依赖）</span>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="num num-acc">2,043</div>
+      <div class="lbl">1.4.11 文件总数</div>
+      <div class="sub">1.4.7 为 2,007 个</div>
+    </div>
+    <div class="kpi">
+      <div class="num">1,980</div>
+      <div class="lbl">完全一致文件</div>
+      <div class="sub">零字节差异</div>
+    </div>
+    <div class="kpi">
+      <div class="num num-add">+36</div>
+      <div class="lbl">新增文件</div>
+      <div class="sub">2 地图 + 26 类 + 8 Hook</div>
+    </div>
+    <div class="kpi">
+      <div class="num num-mod">27</div>
+      <div class="lbl">修改文件</div>
+      <div class="sub">含 3 个仅重编译同大小类</div>
+    </div>
+    <div class="kpi">
+      <div class="num">0</div>
+      <div class="lbl">删除文件</div>
+      <div class="sub">向下完全保留</div>
+    </div>
+    <div class="kpi">
+      <div class="num num-add">204 / 26</div>
+      <div class="lbl">RW3D 类 / 引擎 Hook</div>
+      <div class="sub">1.4.7 为 178 / 18</div>
+    </div>
+  </div>
+
+  <section id="overview">
+    <h2>1. 版本概览与架构演进</h2>
+    <div class="callout">
+      <strong>未改动子系统（零字节差异）：</strong>
+      <code>engine/</code>（嵌入式 JDK 13、<code>game-lib.jar</code>、全部依赖 JAR 与原生 DLL）、
+      <code>materials/</code>（全部 GLSL 1.20 着色器与 <code>bed.bin</code> / <code>strata.bin</code>）、
+      <code>runtime/models.txt</code>、<code>runtime/volumes.dat</code>、<code>runtime/portraits/</code>、<code>runtime/res/</code> 以及空的 <code>mods/</code> 目录。
+    </div>
+    <div class="card">
+      <h3>核心子系统扩展关系</h3>
+      <div class="arch-grid">
+        <div class="arch-col">
+          <div class="arch-box"><strong>原版引擎 Hook（18 → 26）</strong><code>Multiplayer</code> · <code>j/ad</code> · <code>ar</code> · <code>d/b</code> · <code>e/a</code> · <code>e/a/c</code></div>
+          <div class="arch-box"><strong>录像回放 Hook</strong><code>gameFramework/ba.class</code>（内嵌地图 + 损坏保护）</div>
+          <div class="arch-box"><strong>AI 与单位 Hook</strong><code>game/a/a</code> · <code>am</code> · <code>y</code> · <code>custom/j</code></div>
+        </div>
+        <div class="arch-arrow">➔</div>
+        <div class="arch-cards">
+          <div class="arch-box"><strong>UEE 阵营与界面</strong><code>UEELabel</code> · <code>SCWorld</code> · <code>MatchSettings</code> · <code>scPanel</code></div>
+          <div class="arch-box"><strong>.glb + 4096 贴图混合管线</strong><code>ArrowSkin/Motion</code> · <code>FleetData/Mesh/Rig</code> · <code>Outpost</code></div>
+          <div class="arch-box"><strong>3D 飞行与空域导航</strong><code>SCFlight</code>(19 舰) · <code>SkyNav</code> · <code>SkyPath</code> · <code>SCWake</code></div>
+          <div class="arch-box"><strong>甲板 / 射界 / 矿车 / AI</strong><code>DeckOps</code> · <code>SCArc</code> · <code>RocRoute</code> · <code>SCAdmiral</code> · <code>SCAction</code></div>
+          <div class="arch-box"><strong>主力舰超重型特效</strong><code>FlightEffects</code> · <code>FusionFX$Design</code></div>
+          <div class="arch-box"><strong>联机与回放修订</strong><code>Online.replaySnapshot</code> · <code>stockRules</code></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>2. RW3D-1.4.11 新增的六大功能</h2>
+
+    <div class="card" id="feat-uee">
+      <h3><span class="tag tag-add">新增 1</span> 星际公民 UEE 地球联合帝国阵营原生深度支持</h3>
+      <ul>
+        <li><strong>遭遇战 / 沙盒界面：</strong><code>levelOptions.rml</code> 与 <code>sandboxOptions.rml</code> 新增 <code>scPanel</code>（默认阵营 <code>铁锈阵营</code> / <code>UEE</code>，以及 1–10 号出生点独立选择：<code>跟随默认</code> / <code>铁锈阵营</code> / <code>UEE</code>）与按钮 <code>scButton</code>（<code>初始单位　UEE / 铁锈</code>）。</li>
+        <li><strong>本地开局转换：</strong><code>MatchSettings.class</code> 新增 <code>scMask</code>、<code>fleet</code>、<code>initFactions</code>、<code>readFactions</code>、<code>pane</code>、<code>startLocal</code>，在 UEE 模组生效时将选定槽位的初始指挥中心转为 <code>sc_hq</code>。</li>
+        <li><strong>联机房间与货币动态替换：</strong><code>UEELabel.class</code> 配合 6 个新增原版类 Hook（<code>Multiplayer</code>、<code>ar</code>、<code>d/b</code>、<code>e/a</code>、<code>e/a/c</code>、<code>j/ad</code>），在启用 UEE 时将货币符号 <code>$</code> 替换为 <code>aUEC </code>；并重构 <code>startingUnitsWrap</code> 下拉框，置顶 <code>跟随房间默认阵营 (-99)</code>、<code>铁锈阵营 · 指挥中心</code>（替换 <code>Normal (1 builder)</code>）与 <code>UEE 地球联合帝国</code>。</li>
+        <li><strong>矿脉与 3D 战术标记：</strong><code>SCWorld.class</code> 在 <code>Landscape.objects</code> 中以 <code>SCWorld.pool</code> 替换 <code>Scenery.pool</code> 追踪 <code>sc_ore</code> 资源点与生长；在 <code>Scene.health</code> 中接入 <code>SCWorld.markers</code> 绘制可见 <code>sc_*</code> 单位的 3D 战术标记。</li>
+      </ul>
+    </div>
+
+    <div class="card" id="feat-glb">
+      <h3><span class="tag tag-add">新增 2</span> 全新外部 <code>.glb</code> 模型 + 4096 贴图与程序化动态骨架混合管线</h3>
+      <p style="margin:0 0 10px;color:var(--text-muted)">突破 1.4.7 纯 Java 程序化几何 / 2D 浮雕挤出方式，由 <code>Foundry7.draw()</code> 统一路由至原生 OpenGL VBO/EBO + 4096×4096 贴图加载器及 <code>MotorPool</code> 动态骨架。</p>
+      <ul>
+        <li><strong>Arrow 独立管线：</strong><code>ArrowSkin</code> + <code>ArrowData</code> + <code>ArrowMotion</code> / <code>$Pose</code>（<code>sc_arrow</code> / <code>sc_arrow_landed</code>，加载 <code>rw3d/Arrow.glb</code>），含起落架（<code>gear</code>/<code>leg</code>/<code>wheel</code>）、俯仰/横滚与 <code>SCWake</code>。</li>
+        <li><strong>FleetData 24 款载具管线：</strong><code>FleetMesh</code>（CRC32 与字节数校验、<code>4096</code> 贴图）+ <code>FleetRig</code>（炮塔 <code>az</code>/<code>el</code>/<code>back</code>、地形自适应起落架 <code>contact</code>/<code>soleAngle</code>/<code>hercules</code>/<code>hammer</code>/<code>perseusGear</code>、折叠翼 <code>wings</code>、货舱坡道/舱门 <code>ramp</code>/<code>door</code>/<code>stowDoors</code>、伊德里斯龙骨充能 <code>capacitor</code>/<code>keel</code>、地面车轮转向 <code>steer</code>/<code>wheel</code>/<code>axle</code>）。</li>
+        <li><strong>11 类 UEE 建筑：</strong><code>Outpost.class</code>（<code>sc_ore</code>、<code>sc_center</code>、<code>sc_hq</code>、<code>sc_small</code>、<code>sc_mid</code>、<code>sc_large</code>、<code>sc_shipyard</code>、<code>sc_capital</code>、<code>sc_garage</code>、<code>sc_attrition</code>、<code>sc_missile</code>）。</li>
+      </ul>
+      <div class="toolbar" style="margin-top:14px">
+        <input class="search-input" id="shipSearch" type="search" placeholder="筛选 25 款载具或 19 款飞行包络参数（如 idris、kraken、arrow）…">
+        <button class="filter-btn active" data-shipcat="all" type="button">全部 (25)</button>
+        <button class="filter-btn" data-shipcat="capital" type="button">主力舰 (4)</button>
+        <button class="filter-btn" data-shipcat="large" type="button">大/中/支援 (9)</button>
+        <button class="filter-btn" data-shipcat="fighter" type="button">战斗机 (6)</button>
+        <button class="filter-btn" data-shipcat="ground" type="button">地面载具 (6)</button>
+      </div>
+      <div class="table-wrap">
+        <table id="shipTable">
+          <thead>
+            <tr>
+              <th>Key</th><th>单位 ID</th><th>分类</th>
+              <th class="num">SCM</th><th class="num">yaw</th><th class="num">pitch</th>
+              <th class="num">roll</th><th class="num">g</th><th class="num">length</th><th>备注</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="feat-flight">
+      <h3><span class="tag tag-add">新增 3</span> 3D 飞行动力学、多高度层空域导航、3D 航迹与能量尾流</h3>
+      <ul>
+        <li><strong><code>SCFlight</code> + <code>$Type</code>（<code>strictfp</code>）：</strong>19 款飞行舰船显式包络（见上表），含盘旋交战（<code>orbit</code>）、速度求解器（<code>solve</code>）、磁轨炮充能（<code>rail</code>/<code>recharge</code>）与联机同步步进 <code>networkStep(float)</code>（Hook 入 <code>y.g(float)</code>）。</li>
+        <li><strong><code>SkyNav</code>（+ <code>$Pilot</code> / <code>$Plan</code> / <code>$Sample</code> / <code>$Wing</code>）：</strong><code>CRUISE</code> / <code>ENGAGE</code> / <code>RETURN</code> 状态机、高度带分层（<code>band</code>）、编队协同、空间网格避让与让行（<code>avoid</code>/<code>yieldTo</code>）、垂直分离与航母甲板进近排队（<code>queue</code>/<code>decks</code>）；联动 <code>Traffic</code>、<code>Skyline$Flight</code>（<code>tracked</code> 平滑 Z）与 <code>Dynamics</code>（起降净空曲线 + <code>sway</code>）。</li>
+        <li><strong><code>SkyPath</code>：</strong>在 <code>Scene.drawWorld()</code> 绘制 3D 航迹线，并通过 <code>am.p(float)</code>（<code>SkyPath.legacy</code>）替代原版 2D 路径绘制。</li>
+        <li><strong><code>SCWake</code> + <code>$Jet</code>：</strong>逐帧采样多喷口尾流，由 <code>Propulsion.paint()</code> 统一绘制。</li>
+      </ul>
+    </div>
+
+    <div class="card" id="feat-ops">
+      <h3><span class="tag tag-add">新增 4</span> 航母甲板作战、3D 射界、ROC 矿车寻路与 UEE 专属战术 AI</h3>
+      <ul>
+        <li><strong><code>DeckOps</code>（Hook 入 <code>custom/j.class</code>）：</strong>管理 <code>sc_kraken</code>、<code>sc_javelin</code>、<code>sc_polaris</code>、<code>sc_idris</code>、<code>sc_m2</code>、<code>sc_perseus</code> 甲板停泊（<code>valid</code>/<code>bays</code>）、登舰（<code>boarded</code>）、舰载机起降召回（<code>squadron</code>/<code>deckStep</code>）、护航巡逻（<code>patrolTarget</code>）与远程采矿物流（<code>remoteRoute</code>）。</li>
+        <li><strong><code>SCArc</code>（Hook 入 <code>y.class</code> 与 <code>SightLine.slot</code>）：</strong>实现 3D 炮塔射界、联锁与范围校验（含 <code>paladin</code> 特殊处理）。</li>
+        <li><strong><code>RocRoute</code>：</strong>地形/建筑洪泛连通域可达性判断，辅助 <code>sc_roc</code> 在 <code>sc_ore</code> 与 <code>sc_hq</code>/<code>sc_center</code> 间寻路。</li>
+        <li><strong><code>SCAdmiral</code> + <code>SCAction</code>（Hook 入 <code>game/a/a.class</code>）：</strong><code>strictfp</code> UEE 战术 AI 指挥官，含角色分类（<code>FS</code>/<code>STRIKE</code>/<code>CAP</code>/<code>RAIDER</code>/<code>BOMBER</code>）、防空风险评估（<code>risk</code>）、11 种战术状态、中文技能自动触发（<code>起飞</code>、<code>常规模式</code>、<code>狗斗模式</code>、<code>放飞编队</code>、<code>放飞舰载机</code>、<code>放飞梅林</code>）及新调试参数 <code>-Drw.aiTrace=true</code>。</li>
+      </ul>
+    </div>
+
+    <div class="card" id="feat-fx">
+      <h3><span class="tag tag-add">新增 5</span> 主力舰超重型武器与轰炸特效</h3>
+      <ul>
+        <li><strong>巨炮光束（<code>capital</code> / <code>lance</code>）：</strong>S8（<code>sc_kraken</code>、<code>sc_perseus</code>）、S9（<code>sc_javelin</code>）、S10（<code>sc_idris</code>）。</li>
+        <li><strong>攻城鱼雷（<code>siege</code>）：</strong><code>sc_polaris</code> <code>S10missileTorpedo</code> 与 <code>sc_javelin</code> <code>S9missileTorpedo</code>。</li>
+        <li><strong>龙骨充能与冲击波：</strong>伊德里斯龙骨磁轨炮电容充能光效（<code>chargeKeel</code>/<code>showCharge</code>/<code>capacitors</code>）；A1 轰炸机 <code>StormburstBomb</code> 地面冲击波扩散（<code>burst</code>/<code>expanding</code>/<code>fronts</code>）。</li>
+        <li><strong>尺寸解析：</strong><code>FusionFX$Design.shipSize(String)</code> 解析 <code>S[1-9].*</code>、<code>Attrition</code>、<code>cannon</code>、<code>S10missileTorpedo</code>。</li>
+      </ul>
+    </div>
+
+    <div class="card" id="feat-map">
+      <h3><span class="tag tag-add">新增 6</span> 新 10 人超大型遭遇战地图：<code>[p10]Arclight Divide (10p)</code></h3>
+      <ul>
+        <li>文件：<code>runtime/assets/maps/skirmish/[p10]Arclight Divide (10p).tmx</code>（164,406 B）+ 预览图 <code>_map.png</code>（142,074 B，<code>560×350</code>）。</li>
+        <li>尺寸：<code>1400×875</code> 格 × <code>20×20</code> px = <code>28,000×17,500</code> px 世界空间，含 9 套地形图块集（<code>Sand</code>、<code>Dirt</code>、<code>Channel</code>、<code>Shoals</code>、<code>Mountain</code>、<code>Longgrass</code>、<code>Steel</code>、<code>Deep</code>、<code>Snow</code>），遭遇战目录文件数 <code>114 → 116</code>。</li>
+        <li><code>MatchSettings.options()</code> 对该 10 人地图增加了专属默认布局逻辑。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="improvements">
+    <h2>3. 五项关键改进与 Bug 修复</h2>
+    <div class="card">
+      <h3><span class="tag tag-mod">改进 1</span> 联机与录像（Replay）稳定性重大修订</h3>
+      <ul>
+        <li><code>Online.replaySnapshot</code>（Hook 入 <code>ba.d(String)</code>）：保存录像时若使用 <code>/SD/rusted_warfare_maps/*.tmx</code>（拒绝 <code>..</code>，上限 16 MiB）且尚未内嵌地图流，自动临时写入 <code>l.dm</code> 内嵌至录像并在 <code>finally</code> 中清空。</li>
+        <li><code>Online.stockRules</code> 新增回放判定（<code>l.cb != null &amp;&amp; l.cb.j()</code>），回放期间强制原版规则；<code>Online.prepare</code> 改为直接判定 <code>l.N()</code>。</li>
+        <li><code>ba.a(String, File)</code> 校验 <code>gamesave</code> 读取返回值，失败时置 <code>N = false</code> 并调用 <code>e()</code> 安全中止，避免进入损坏回放状态。</li>
+        <li>影响逻辑的 5 个新增子系统（<code>SCFlight</code>、<code>SkyNav</code>、<code>SCArc</code>、<code>SCAdmiral</code>、<code>RocRoute</code>）全部采用 <code>strictfp</code> 确保联机确定性。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="tag tag-mod">改进 2</span> 模组架（<code>ModShelf</code> &amp; <code>$Entry</code>）校验、配额与扫描优化</h3>
+      <ul>
+        <li>细化限额提示：最多 <code>24,000</code> 个文件、单文件 <code>128 MiB</code>、解压总上限 <code>1 GiB</code>（非配套资源上限 <code>512 MiB</code>），经 <code>FleetData.required()</code> 核对的 <code>.glb</code> 资源单独计额。</li>
+        <li>强制星际公民模组单独安装且请勿解压，逐舰校验 <code>.glb</code> 存在性与 CRC（提示北极星版/配套模组）。</li>
+        <li><code>ModShelf.scan</code> 增加 <code>Thread.sleep(14L)</code> 节流与中断状态恢复，重构抽出 <code>selection()</code> 与 <code>ueeEnabled()</code>。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="tag tag-mod">改进 3–5</span> 导弹建模、履带印记与启动器同步</h3>
+      <ul>
+        <li><strong>发射井与飞行导弹建模（<code>Works.missile</code>）：</strong>字节码由 367 行扩至 565 行，以更细腻的程序化法线和几何替换原有粗色块（覆盖 <code>silo</code> 与 <code>drawFlight</code>）。</li>
+        <li><strong>履带印记（<code>Traces.class</code>）：</strong>为 <code>sc_nova</code> 定制加宽尺寸（<code>10.0f / 12.8f / 3.9f</code>），UEE 模式下被运输单位（<code>cN != null</code>）跳过绘制，不透明度由 <code>0.55f</code> 调整为 <code>0.47f</code>。</li>
+        <li><strong>启动器（<code>Start.exe</code>）：</strong>体积 <code>21,493,760 → 21,650,432</code> B（<code>+156,672</code> B），首个内嵌 ZIP 偏移 <code>263,492 → 275,948</code>（<code>+12,456</code> B）；PE 代码区逻辑零变化，仅同步 1.4.11 版本号、SHA-256 清单与恢复包。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="hooks">
+    <h2>4. 原版引擎 Hook 类变更表（8 新增 + 3 修改）</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>状态</th><th>原版类 (<code>com.corrodinggames.*</code>)</th><th>挂钩方法</th><th>调用的 RW3D 目标</th><th>作用</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>librocket.scripts.Multiplayer</code></td><td><code>gameOptionsGetOrPush</code>, <code>showPlayerConfigNow</code>, <code>setupStartingUnitDropDown</code></td><td><code>UEELabel.pre</code>, <code>UEELabel.populate</code></td><td>联机房间初始单位下拉框改造</td></tr>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>rts.game.a.a</code></td><td><code>a(float)</code></td><td><code>SCAdmiral.step</code></td><td>接入 UEE 专属战术 AI</td></tr>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>rts.game.units.ar</code></td><td><code>s()</code></td><td><code>UEELabel.money</code></td><td>货币符号 <code>$</code> → <code>aUEC </code></td></tr>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>rts.game.units.custom.d.b</code></td><td><code>b(...)</code></td><td><code>UEELabel.money</code></td><td>自定义造价货币符号替换</td></tr>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>rts.game.units.custom.e.a</code></td><td><code>a(double, boolean, boolean)</code></td><td><code>UEELabel.money</code></td><td>资源格式化货币符号替换</td></tr>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>rts.game.units.custom.e.a.c</code></td><td><code>a(boolean)</code></td><td><code>UEELabel.money</code></td><td>资源标签货币符号替换</td></tr>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>rts.gameFramework.ba</code></td><td><code>d(String)</code>, <code>a(String, File)</code></td><td><code>Online.replaySnapshot</code> + 返回值保护</td><td>录像内嵌自定义地图与容错</td></tr>
+          <tr><td><span class="tag tag-add">新增</span></td><td><code>rts.gameFramework.j.ad</code></td><td><code>d(int)</code>, <code>j()</code>, <code>b(boolean)</code></td><td><code>UEELabel.side</code>, <code>money</code>, <code>newRoom</code></td><td>联机房间阵营名/货币与重置</td></tr>
+          <tr><td><span class="tag tag-mod">修改</span></td><td><code>rts.game.units.am</code></td><td><code>p(float)</code></td><td><code>SkyPath.legacy</code></td><td>替换 2D 路径绘制为 3D 航迹</td></tr>
+          <tr><td><span class="tag tag-mod">修改</span></td><td><code>rts.game.units.custom.j</code></td><td><code>d(...)</code>, <code>C(...)</code>, <code>a(float)</code></td><td><code>DeckOps.valid</code>, <code>boarded</code>, <code>step</code></td><td>航母甲板停泊/登舰/编队步进</td></tr>
+          <tr><td><span class="tag tag-mod">修改</span></td><td><code>rts.game.units.y</code></td><td><code>a(...)</code>, <code>h(...)</code>, <code>stock$a</code>, <code>stock$b</code>, <code>g(float)</code></td><td><code>SkyNav</code>, <code>SCArc.linked</code>, <code>SCFlight.networkStep</code></td><td>3D 导航、射界联锁与网络步进</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="files">
+    <h2>5. 全量 63 个变更文件清单（36 新增 + 27 修改）</h2>
+    <div class="toolbar">
+      <input class="search-input" id="fileSearch" type="search" placeholder="搜索文件名、类名或说明（如 SkyNav、rml、仅重编译）…">
+      <button class="filter-btn active" data-filecat="all" type="button">全部 (63)</button>
+      <button class="filter-btn" data-filecat="added" type="button">新增 (36)</button>
+      <button class="filter-btn" data-filecat="modified" type="button">修改 (27)</button>
+      <button class="filter-btn" data-filecat="hook" type="button">引擎 Hook (11)</button>
+      <button class="filter-btn" data-filecat="asset" type="button">GUI / 地图 / EXE (6)</button>
+      <span class="count-hint" id="fileCount">显示 63 / 63</span>
+    </div>
+    <div class="table-wrap">
+      <table id="fileTable">
+        <thead>
+          <tr><th>状态</th><th>相对路径</th><th>分类</th><th class="num">1.4.7 (B)</th><th class="num">1.4.11 (B)</th><th class="num">增量 (B)</th><th>说明</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="rwx">
+    <h2>6. 对本工作区 RWX 3D 重建项目的参考建议</h2>
+    <div class="card">
+      <ul>
+        <li><strong>扩展通用 <code>.glb</code> 加载器：</strong>参考 <code>FleetMesh</code> / <code>ArrowSkin</code> 的 VBO/EBO + 高分贴图 + 程序化骨架混合管线，在 <code>RWX</code> <code>:rw3d</code> 模块现有 <code>.obj</code> 加载之外补齐通用 glTF 2.0 支持，但避免硬编码特定模组的 <code>sc_*</code> ID 与 CRC。</li>
+        <li><strong>复用录像地图内嵌与损坏保护：</strong><code>Online.replaySnapshot</code> 与 <code>ba.a</code> 的思路干净实用，适合移植到 <code>RWX</code> 的回放与联机模块。</li>
+        <li><strong>借鉴 3D 航迹与多高度层导航：</strong><code>SkyPath</code> 与 <code>SkyNav</code> 能显著改善大规模空战的可读性与层次感。</li>
+        <li><strong>延续 <code>strictfp</code> 确定性边界：</strong>影响逻辑与联机的飞行/射界/AI 步进保持 <code>strictfp</code>，并与纯渲染代码解耦。</li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<script>
+const SHIPS = [
+  { key: "kraken",     cat: "capital", scm: 86.0,  yaw: 5.8,  pitch: 6.0,  roll: 13.0,  g: 3.0,   len: 1015.82,  note: "CRC 校验大小 95,850,428 B" },
+  { key: "javelin",    cat: "capital", scm: 72.0,  yaw: 4.6,  pitch: 5.0,  roll: 10.0,  g: 2.7,   len: 1787.1,   note: "CRC 校验大小 87,330,212 B" },
+  { key: "idris",      cat: "capital", scm: 95.0,  yaw: 7.0,  pitch: 8.0,  roll: 17.0,  g: 3.2,   len: 911.0,    note: "龙骨 S10 磁轨炮 + 电容充能" },
+  { key: "polaris",    cat: "capital", scm: 125.0, yaw: 11.0, pitch: 13.0, roll: 26.0,  g: 4.4,   len: 625.0,    note: "S10 攻城鱼雷 + 机库" },
+  { key: "hammerhead", cat: "large",   scm: 160.0, yaw: 20.0, pitch: 20.0, roll: 30.0,  g: 5.63,  len: 451.474,  note: "多炮塔护卫炮艇" },
+  { key: "perseus",    cat: "large",   scm: 150.0, yaw: 15.0, pitch: 15.0, roll: 25.0,  g: 5.71,  len: 376.228,  note: "S8 巨炮炮艇 + 甲板" },
+  { key: "andromeda",  cat: "large",   scm: 190.0, yaw: 21.0, pitch: 25.0, roll: 45.0,  g: 5.87,  len: 246.01,   note: "中型多用途舰" },
+  { key: "paladin",    cat: "large",   scm: 175.0, yaw: 19.0, pitch: 23.0, roll: 45.0,  g: 3.93,  len: 201.282,  note: "SCArc 专属射界逻辑" },
+  { key: "m2",         cat: "large",   scm: 155.0, yaw: 19.0, pitch: 20.0, roll: 41.0,  g: 6.8,   len: 355.6,    note: "大力神货舱坡道 / 甲板" },
+  { key: "a1",         cat: "large",   scm: 204.0, yaw: 30.0, pitch: 38.0, roll: 101.0, g: 10.61, len: 184.03,   note: "StormburstBomb 冲击波" },
+  { key: "mole",       cat: "large",   scm: 110.0, yaw: 22.0, pitch: 24.0, roll: 55.0,  g: 6.1,   len: 169.0,    note: "采矿舰" },
+  { key: "golem",      cat: "large",   scm: 136.2, yaw: 26.0, pitch: 34.0, roll: 71.0,  g: 7.3,   len: 63.96,    note: "轻型采矿舰 / 舰载" },
+  { key: "merlin",     cat: "large",   scm: 275.0, yaw: 50.0, pitch: 58.0, roll: 200.0, g: 23.21, len: 46.49,    note: "最高极速与 G 值短程寄生战机" },
+  { key: "arrow",      cat: "fighter", scm: 229.0, yaw: 57.0, pitch: 75.0, roll: 205.0, g: 15.24, len: 65.0875,  note: "独立 ArrowSkin (rw3d/Arrow.glb)" },
+  { key: "gladius",    cat: "fighter", scm: 226.0, yaw: 52.0, pitch: 68.0, roll: 200.0, g: 9.76,  len: 81.359375,note: "轻型格斗战机" },
+  { key: "f7a",        cat: "fighter", scm: 220.0, yaw: 40.0, pitch: 50.0, roll: 143.0, g: 13.91, len: 84.651,   note: "主力舰载战斗机" },
+  { key: "f8c",        cat: "fighter", scm: 210.0, yaw: 35.0, pitch: 38.0, roll: 140.0, g: 10.55, len: 100.73,   note: "重型制空战斗机" },
+  { key: "scorpius",   cat: "fighter", scm: 230.0, yaw: 34.0, pitch: 42.0, roll: 145.0, g: 16.95, len: 91.8,     note: "双座折叠翼重型战机" },
+  { key: "inferno",    cat: "fighter", scm: 205.0, yaw: 36.0, pitch: 36.0, roll: 105.0, g: 8.95,  len: 112.868,  note: "反舰重型攻击机" },
+  { key: "nova",       cat: "ground",  scm: null,  note: "主战坦克；Traces 专属加宽履带印记" },
+  { key: "ballista",   cat: "ground",  scm: null,  note: "防空导弹车" },
+  { key: "centurion",  cat: "ground",  scm: null,  note: "防空炮车" },
+  { key: "ursa",       cat: "ground",  scm: null,  note: "轮式装甲车" },
+  { key: "cyclone",    cat: "ground",  scm: null,  note: "全地形侦察车" },
+  { key: "roc",        cat: "ground",  scm: null,  note: "采矿车；RocRoute 连通域辅助" }
+];
+
+const FILES = [
+  ["added", "runtime/assets/maps/skirmish/[p10]Arclight Divide (10p).tmx", "地图", null, 164406, "10 人超大型遭遇战地图（1400×875）", ["asset"]],
+  ["added", "runtime/assets/maps/skirmish/[p10]Arclight Divide (10p)_map.png", "地图", null, 142074, "地图缩略预览图（560×350）", ["asset"]],
+  ["added", "runtime/classes/ArrowData.class", "GLB/渲染", null, 694, "Arrow 挂点与布局元数据", []],
+  ["added", "runtime/classes/ArrowMotion$Pose.class", "GLB/渲染", null, 5003, "Arrow 单机姿态、起落架与尾流状态", []],
+  ["added", "runtime/classes/ArrowMotion.class", "GLB/渲染", null, 4989, "Arrow 起落架/机轮程序化动作", []],
+  ["added", "runtime/classes/ArrowSkin.class", "GLB/渲染", null, 6993, "Arrow 独立 .glb + 4096 贴图渲染器", []],
+  ["added", "runtime/classes/DeckOps.class", "甲板/作战", null, 11284, "航母甲板停泊、登舰与编队调度", []],
+  ["added", "runtime/classes/FleetData.class", "GLB/渲染", null, 24809, "24 款舰船/地面载具元数据与 CRC 表", []],
+  ["added", "runtime/classes/FleetMesh.class", "GLB/渲染", null, 7134, "通用舰队 .glb VBO/EBO + 4096 贴图加载器", []],
+  ["added", "runtime/classes/FleetRig.class", "GLB/渲染", null, 50775, "程序化骨架/炮塔/起落架/舱门/充能动画", []],
+  ["added", "runtime/classes/Outpost.class", "建筑建模", null, 14475, "11 类 UEE 建筑程序化 3D 模型", []],
+  ["added", "runtime/classes/RocRoute.class", "寻路", null, 4499, "sc_roc 矿车连通域可达性辅助", []],
+  ["added", "runtime/classes/SCAction.class", "UEE AI", null, 389, "单位动作按钮 ID/标签查找辅助", []],
+  ["added", "runtime/classes/SCAdmiral$Pilot.class", "UEE AI", null, 709, "AI 飞行员个体任务状态", []],
+  ["added", "runtime/classes/SCAdmiral.class", "UEE AI", null, 17343, "strictfp UEE 战术 AI 指挥官", []],
+  ["added", "runtime/classes/SCArc.class", "战斗/射界", null, 6701, "3D 炮塔射界与联锁校验", []],
+  ["added", "runtime/classes/SCFlight$Type.class", "飞行动力学", null, 1172, "舰船飞行动力学包络参数结构", []],
+  ["added", "runtime/classes/SCFlight.class", "飞行动力学", null, 22729, "19 款飞行器盘旋/转向/磁轨炮与联机步进", []],
+  ["added", "runtime/classes/SCWake$Jet.class", "特效", null, 330, "单个喷口尾流采样点结构", []],
+  ["added", "runtime/classes/SCWake.class", "特效", null, 3801, "多喷口推进尾流采样与绘制", []],
+  ["added", "runtime/classes/SCWorld.class", "UEE 世界", null, 5208, "sc_ore 矿脉池追踪与 sc_* 3D 战术标记", []],
+  ["added", "runtime/classes/SkyNav$Pilot.class", "空域导航", null, 3400, "3D 导航飞行员状态与避让数据", []],
+  ["added", "runtime/classes/SkyNav$Plan.class", "空域导航", null, 989, "编队飞行计划与敌情信号", []],
+  ["added", "runtime/classes/SkyNav$Sample.class", "空域导航", null, 644, "空间网格防撞采样单元", []],
+  ["added", "runtime/classes/SkyNav$Wing.class", "空域导航", null, 642, "分层编队翼群统计", []],
+  ["added", "runtime/classes/SkyNav.class", "空域导航", null, 21458, "strictfp 多高度层空域导航、避让与排队", []],
+  ["added", "runtime/classes/SkyPath.class", "空域导航", null, 5721, "3D 航迹线绘制并替代原版 2D 路径", []],
+  ["added", "runtime/classes/UEELabel.class", "UEE UI", null, 3447, "aUEC 货币替换与联机房间阵营下拉框", []],
+  ["added", "runtime/classes/com/corrodinggames/librocket/scripts/Multiplayer.class", "引擎 Hook", null, 26383, "联机房间配置 UI Hook", ["hook"]],
+  ["added", "runtime/classes/com/corrodinggames/rts/game/a/a.class", "引擎 Hook", null, 44836, "AI 主循环 Hook（调用 SCAdmiral.step）", ["hook"]],
+  ["added", "runtime/classes/com/corrodinggames/rts/game/units/ar.class", "引擎 Hook", null, 20619, "货币符号 $ Hook", ["hook"]],
+  ["added", "runtime/classes/com/corrodinggames/rts/game/units/custom/d/b.class", "引擎 Hook", null, 17253, "自定义造价显示 Hook", ["hook"]],
+  ["added", "runtime/classes/com/corrodinggames/rts/game/units/custom/e/a.class", "引擎 Hook", null, 8710, "资源数值格式化 Hook", ["hook"]],
+  ["added", "runtime/classes/com/corrodinggames/rts/game/units/custom/e/a/c.class", "引擎 Hook", null, 1227, "资源名称/符号 Hook", ["hook"]],
+  ["added", "runtime/classes/com/corrodinggames/rts/gameFramework/ba.class", "引擎 Hook", null, 22822, "录像保存内嵌地图与加载失败安全中止", ["hook"]],
+  ["added", "runtime/classes/com/corrodinggames/rts/gameFramework/j/ad.class", "引擎 Hook", null, 104835, "联机房间默认阵营、货币与建房重置 Hook", ["hook"]],
+
+  ["modified", "Start.exe", "启动器", 21493760, 21650432, "版本号、SHA-256 清单与内嵌恢复包更新", ["asset"]],
+  ["modified", "runtime/assets/gui/levelOptions.rml", "GUI", 12439, 16014, "新增 scPanel（1–10 号阵营）与 scButton", ["asset"]],
+  ["modified", "runtime/assets/gui/mainMenu.rml", "GUI", 2812, 2830, "标题更新为 1.4.11，副标题加 · 联机修订", ["asset"]],
+  ["modified", "runtime/assets/gui/sandboxOptions.rml", "GUI", 12683, 16279, "新增 scPanel（1–10 号阵营）与 scButton", ["asset"]],
+  ["modified", "runtime/classes/Dynamics.class", "飞行/姿态", 6987, 7425, "Arrow/SC 起降净空曲线与 SCFlight$Type.sway", []],
+  ["modified", "runtime/classes/FlightEffects$Jet.class", "仅重编译", 1445, 1445, "仅重编译同大小，字节码语义无差异", []],
+  ["modified", "runtime/classes/FlightEffects$Trail.class", "特效", 14259, 15224, "主力舰巨炮/攻城鱼雷尾迹与尺寸适配", []],
+  ["modified", "runtime/classes/FlightEffects.class", "特效", 21742, 28061, "主力舰光束、鱼雷、龙骨充能与冲击波扩散", []],
+  ["modified", "runtime/classes/Foundry7.class", "渲染路由", 42930, 43670, "接入 ArrowSkin、FleetData/Mesh、Outpost", []],
+  ["modified", "runtime/classes/FusionFX$Design.class", "特效", 9585, 10370, "新增 shipSize(String) 解析舰船武器尺寸", []],
+  ["modified", "runtime/classes/FusionFX.class", "仅重编译", 27829, 27829, "仅重编译同大小，字节码语义无差异", []],
+  ["modified", "runtime/classes/Landscape.class", "世界渲染", 20169, 20196, "Scenery.pool 替换为 SCWorld.pool", []],
+  ["modified", "runtime/classes/MatchSettings.class", "对局设置", 8575, 11351, "新增 scMask/fleet/阵营应用与新地图支持", []],
+  ["modified", "runtime/classes/ModShelf$Entry.class", "模组管理", 6965, 9531, "精细限额、单独安装检查与 .glb CRC 配额", []],
+  ["modified", "runtime/classes/ModShelf.class", "模组管理", 16437, 17503, "扫描节流、中断恢复、重构 selection/ueeEnabled", []],
+  ["modified", "runtime/classes/Online.class", "联机/录像", 1325, 3483, "新增 replaySnapshot，回放强制 stockRules", []],
+  ["modified", "runtime/classes/Propulsion.class", "特效", 14440, 14957, "绘制 ArrowMotion/FleetRig 的 SCWake 尾流", []],
+  ["modified", "runtime/classes/Scene.class", "世界渲染", 31563, 31621, "接入 SkyPath.draw 与 SCWorld.markers", []],
+  ["modified", "runtime/classes/SightLine.class", "战斗/射界", 11419, 11677, "slot 接入 SCArc.accept 3D 射界判定", []],
+  ["modified", "runtime/classes/Skyline$Flight.class", "飞行/姿态", 2037, 2548, "新增 tracked 读取 SkyNav$Pilot.z 平滑高度", []],
+  ["modified", "runtime/classes/Skyline.class", "仅重编译", 4584, 4584, "仅重编译同大小，字节码语义无差异", []],
+  ["modified", "runtime/classes/Traces.class", "特效", 9696, 10167, "sc_nova 宽履带印记、运输中跳过、透明度调整", []],
+  ["modified", "runtime/classes/Traffic.class", "寻路/导航", 11218, 11579, "接入 SkyNav.free 与 SCFlight.step", []],
+  ["modified", "runtime/classes/Works.class", "建筑/武器", 31091, 32090, "Works.missile 几何与法线精细化（367→565 行）", []],
+  ["modified", "runtime/classes/com/corrodinggames/rts/game/units/am.class", "引擎 Hook", 44085, 44117, "p(float) 改调 SkyPath.legacy", ["hook"]],
+  ["modified", "runtime/classes/com/corrodinggames/rts/game/units/custom/j.class", "引擎 Hook", 90920, 89256, "接入 DeckOps.valid/boarded/step", ["hook"]],
+  ["modified", "runtime/classes/com/corrodinggames/rts/game/units/y.class", "引擎 Hook", 99068, 99383, "接入 SkyNav、SCArc.linked、SCFlight.networkStep", ["hook"]]
+];
+
+const CAT_LABEL = { capital: "主力舰", large: "大/中/支援", fighter: "战斗机", ground: "地面载具" };
+const fmt = n => n == null ? "—" : n.toLocaleString("en-US");
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+let shipCat = "all", fileCat = "all";
+
+function renderShips() {
+  const q = document.getElementById("shipSearch").value.trim().toLowerCase();
+  const tb = document.querySelector("#shipTable tbody");
+  const rows = SHIPS.filter(s => {
+    if (shipCat !== "all" && s.cat !== shipCat) return false;
+    if (!q) return true;
+    return `${s.key} sc_${s.key} ${CAT_LABEL[s.cat]} ${s.note}`.toLowerCase().includes(q);
+  });
+  tb.innerHTML = rows.map(s => `
+    <tr>
+      <td><code>${esc(s.key)}</code></td>
+      <td><code>sc_${esc(s.key)}</code></td>
+      <td><span class="tag tag-info">${CAT_LABEL[s.cat]}</span></td>
+      <td class="num">${s.scm ?? "—"}</td>
+      <td class="num">${s.yaw ?? "—"}</td>
+      <td class="num">${s.pitch ?? "—"}</td>
+      <td class="num">${s.roll ?? "—"}</td>
+      <td class="num">${s.g ?? "—"}</td>
+      <td class="num">${s.len ?? "—"}</td>
+      <td>${esc(s.note)}</td>
+    </tr>`).join("");
+}
+
+function renderFiles() {
+  const q = document.getElementById("fileSearch").value.trim().toLowerCase();
+  const tb = document.querySelector("#fileTable tbody");
+  const rows = FILES.filter(([st, p, cat, s7, s11, note, tags]) => {
+    if (fileCat === "added" && st !== "added") return false;
+    if (fileCat === "modified" && st !== "modified") return false;
+    if (fileCat === "hook" && !tags.includes("hook")) return false;
+    if (fileCat === "asset" && !tags.includes("asset")) return false;
+    if (!q) return true;
+    return `${st} ${p} ${cat} ${note}`.toLowerCase().includes(q);
+  });
+  document.getElementById("fileCount").textContent = `显示 ${rows.length} / ${FILES.length}`;
+  tb.innerHTML = rows.map(([st, p, cat, s7, s11, note, tags]) => {
+    const badge = st === "added"
+      ? `<span class="tag tag-add">新增</span>`
+      : `<span class="tag tag-mod">修改</span>`;
+    const delta = s7 == null ? s11 : (s11 - s7);
+    const dCls = delta > 0 ? "delta-pos" : (delta < 0 ? "delta-neg" : "delta-zero");
+    const dTxt = s7 == null ? `+${fmt(s11)}` : (delta > 0 ? `+${fmt(delta)}` : fmt(delta));
+    const cTag = tags.includes("hook") ? "tag-hook" : "tag-info";
+    return `
+      <tr>
+        <td>${badge}</td>
+        <td><code>${esc(p)}</code></td>
+        <td><span class="tag ${cTag}">${esc(cat)}</span></td>
+        <td class="num">${fmt(s7)}</td>
+        <td class="num">${fmt(s11)}</td>
+        <td class="num ${dCls}">${dTxt}</td>
+        <td>${esc(note)}</td>
+      </tr>`;
+  }).join("");
+}
+
+document.getElementById("shipSearch").addEventListener("input", renderShips);
+document.querySelectorAll("[data-shipcat]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-shipcat]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    shipCat = btn.dataset.shipcat;
+    renderShips();
+  });
+});
+
+document.getElementById("fileSearch").addEventListener("input", renderFiles);
+document.querySelectorAll("[data-filecat]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-filecat]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    fileCat = btn.dataset.filecat;
+    renderFiles();
+  });
+});
+
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const html = document.documentElement;
+  html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
+});
+
+const tocLinks = [...document.querySelectorAll(".toc a")];
+const targets = tocLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (en.isIntersecting) {
+      tocLinks.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id));
+    }
+  });
+}, { rootMargin: "-15% 0px -70% 0px" });
+targets.forEach(t => obs.observe(t));
+
+renderShips();
+renderFiles();
+</script>
+</body>
+</html>
